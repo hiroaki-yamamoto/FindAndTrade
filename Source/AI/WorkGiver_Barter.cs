@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using System.Linq;
+using MGAutoSell.Common;
 using RimWorld;
 using Verse;
 using Verse.AI;
@@ -35,12 +36,9 @@ namespace MGAutoSell.AI
         /// <returns><c>true</c> if bartering should be skipped; otherwise, <c>false</c>.</returns>
         internal static bool ShouldSkipForPawn(TradeRulesGameComp comp, int pawnThingId, bool forced = false)
         {
-            if (comp?.tradeRules == null || !comp.tradeRules.Any())
-            {
-                return true;
-            }
-
-            return !forced && (!comp.autoTrade || comp.autoTraderIDs == null || !comp.autoTraderIDs.Contains(pawnThingId));
+            bool hasRules = comp?.tradeRules != null && comp.tradeRules.Any();
+            bool isAllowedTrader = comp?.autoTraderIDs != null && comp.autoTraderIDs.Contains(pawnThingId);
+            return DomainHelpers.ShouldSkipBarterForPawn(hasRules, comp?.autoTrade ?? false, isAllowedTrader, forced);
         }
 
         /// <inheritdoc />

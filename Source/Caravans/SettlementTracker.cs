@@ -29,7 +29,14 @@ namespace MGAutoSell.Caravans
         /// </summary>
         public HashSet<Building_PassengerShuttle> Shuttles = [];
 
-        private readonly Dictionary<(Map, Settlement), float> _distanceCache = new();
+        private SettlementDistanceCache<Map, Settlement> _distanceCache = new();
+
+        internal void InitializeForTest()
+        {
+            Settlements ??= [];
+            Shuttles ??= [];
+            _distanceCache ??= new SettlementDistanceCache<Map, Settlement>();
+        }
 
         /// <summary>
         /// Computes or retrieves cached tile distances from <paramref name="map"/> to all tracked <see cref="Settlements"/>
@@ -52,50 +59,24 @@ namespace MGAutoSell.Caravans
             Predicate<Settlement> settlementPredicate = null,
             Func<Map, Settlement, float> distanceCalculator = null)
         {
-            var distances = new Dictionary<Settlement, float>();
             if (map == null || Settlements == null || Settlements.Count == 0)
             {
-                return distances;
+                return new Dictionary<Settlement, float>();
             }
 
             distanceCalculator ??= static (m, s) => Find.WorldGrid.ApproxDistanceInTiles(m.Tile, s.Tile);
 
-            foreach (var settlement in Settlements)
-            {
-                if (settlement == null)
-                {
-                    continue;
-                }
-
-                if (settlementPredicate != null && settlementPredicate(settlement))
-                {
-                    continue;
-                }
-
-                if (trader is not null && !trader.CanTradeWith(settlement.Faction, settlement.trader.TraderKind))
-                {
-                    continue;
-                }
-
-                if (!_distanceCache.TryGetValue((map, settlement), out float distance))
-                {
-                    distance = distanceCalculator(map, settlement);
-                    _distanceCache[(map, settlement)] = distance;
-                }
-
-                if (maxDistance != null)
-                {
-                    var layer = Find.World != null ? settlement.Tile.Layer : null;
-                    if (distance > maxDistance(layer))
-                    {
-                        continue;
-                    }
-                }
-
-                distances[settlement] = distance;
-            }
-
-            return distances;
+            return (_distanceCache ??= new SettlementDistanceCache<Map, Settlement>()).GetDistances(
+                map,
+                Settlements,
+                distanceCalculator,
+                settlementPredicate,
+                canTradeWith: trader is not null
+                    ? settlement => trader.CanTradeWith(settlement.Faction, settlement.trader.TraderKind)
+                    : null,
+                maxDistanceForSettlement: maxDistance != null
+                    ? settlement => maxDistance(Find.World != null ? settlement.Tile.Layer : null)
+                    : null);
         }
 
         /// <summary>
@@ -117,56 +98,12 @@ namespace MGAutoSell.Caravans
             Func<Building_PassengerShuttle, Map> mapGetter = null,
             Func<Building_PassengerShuttle, bool> isFullHealthEvaluator = null)
         {
-            if (map == null || Shuttles == null || Shuttles.Count == 0)
-            {
-                return null;
-            }
-
-            fuelGetter ??= static s => s.FuelLevel;
-            mapGetter ??= static s => s.Map;
-            isFullHealthEvaluator ??= static s => s.HitPoints >= s.def.BaseMaxHitPoints;
-
-            Building_PassengerShuttle best = null;
-            bool bestIsFullHealth = false;
-            float bestFuel = 0f;
-
-            foreach (var shuttle in Shuttles)
-            {
-                if (shuttle == null || mapGetter(shuttle) != map)
-                {
-                    continue;
-                }
-
-                bool isFullHealth = isFullHealthEvaluator(shuttle);
-                float fuel = fuelGetter(shuttle);
-                if (best == null)
-                {
-                    best = shuttle;
-                    bestIsFullHealth = isFullHealth;
-                    bestFuel = fuel;
-                    continue;
-                }
-
-                if (isFullHealth != bestIsFullHealth)
-                {
-                    if (isFullHealth)
-                    {
-                        best = shuttle;
-                        bestIsFullHealth = true;
-                        bestFuel = fuel;
-                    }
-
-                    continue;
-                }
-
-                if (fuel > bestFuel)
-                {
-                    best = shuttle;
-                    bestFuel = fuel;
-                }
-            }
-
-            return best;
+            return SettlementRoutingCore.GetBestShuttleForMap(
+                Shuttles,
+                map,
+                mapGetter ?? (static s => s.Map),
+                fuelGetter ?? (static s => s.FuelLevel),
+                isFullHealthEvaluator ?? (static s => s.HitPoints >= s.def.BaseMaxHitPoints));
         }
 
         /// <summary>

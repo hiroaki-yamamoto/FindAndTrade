@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using MGAutoSell.Processing;
 using RimWorld;
 using Verse;
 
@@ -24,46 +25,19 @@ namespace MGAutoSell.Extensions
         /// <returns><c>true</c> if a non-junk item exists in <paramref name="tradeable"/>; otherwise, <c>false</c>.</returns>
         public static bool AnyThingNotJunk(this Tradeable tradeable, out Thing item, HashSet<Thing> junkSet = null)
         {
-            if (tradeable is not { HasAnyThing: true })
+            if (tradeable == null)
             {
                 item = null;
                 return false;
             }
 
-            item = tradeable.AnyThing;
-            if (item == null)
-            {
-                return false;
-            }
-
-            // Traders don't have a map, and therefore can't designate junk
-            if (!CacheUtility.IsDesignatedJunk(item, junkSet))
-            {
-                return true;
-            }
-
-            item = tradeable.FirstThingTrader;
-            if (item != null)
-            {
-                return true;
-            }
-
-            var colonyThings = tradeable.thingsColony;
-            if (colonyThings != null)
-            {
-                for (int i = 0; i < colonyThings.Count; i++)
-                {
-                    var candidate = colonyThings[i];
-                    if (candidate != null && !CacheUtility.IsDesignatedJunk(candidate, junkSet))
-                    {
-                        item = candidate;
-                        return true;
-                    }
-                }
-            }
-
-            item = null;
-            return false;
+            return TradeDealCore.AnyThingNotJunk(
+                tradeable.HasAnyThing,
+                tradeable.AnyThing,
+                tradeable.FirstThingTrader,
+                tradeable.thingsColony,
+                thing => CacheUtility.IsDesignatedJunk(thing, junkSet),
+                out item);
         }
     }
 }

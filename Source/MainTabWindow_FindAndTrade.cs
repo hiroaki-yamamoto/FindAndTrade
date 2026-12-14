@@ -4,6 +4,7 @@ using System.Diagnostics;
 using System.Linq;
 using HarmonyLib;
 using LudeonTK;
+using MGAutoSell.Common;
 using MGAutoSell.Extensions;
 using MGAutoSell.Filter;
 using MGAutoSell.Presets;
@@ -502,19 +503,8 @@ namespace MGAutoSell
         /// <param name="list">The list to reorder in-place.</param>
         /// <param name="from">The original zero-based index of the element.</param>
         /// <param name="to">The target insertion index reported by <see cref="ReorderableWidget"/>.</param>
-        internal static void ReorderList<T>(IList<T> list, int from, int to)
-        {
-            if (list == null || from < 0 || from >= list.Count || from == to)
-            {
-                return;
-            }
-
-            var obj = list[from];
-            list.RemoveAt(from);
-            int targetIndex = from < to ? to - 1 : to;
-            targetIndex = Math.Clamp(targetIndex, 0, list.Count);
-            list.Insert(targetIndex, obj);
-        }
+        internal static void ReorderList<T>(IList<T> list, int from, int to) =>
+            DomainHelpers.ReorderList(list, from, to);
 
         /// <summary>
         /// Renders a floating label attached to the mouse cursor while dragging a rule to reorder it.

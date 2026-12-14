@@ -104,9 +104,7 @@ namespace MGAutoSell.Tests
 
             // Adding an enabled failing query makes MatchAllQueries return false
             search.Children.queries.Add(new MockTradeQuery(matchesContext: false, enabled: true));
-            typeof(TradeQuerySearch)
-                .GetField("_tradeQueries", BindingFlags.NonPublic | BindingFlags.Instance)
-                ?.SetValue(search, null);
+            search.InvalidateTradeQueriesCache();
 
             Assert.IsFalse(search.AppliesTo(context));
         }
@@ -124,9 +122,7 @@ namespace MGAutoSell.Tests
 
             // Add an enabled matching query -> true
             search.Children.queries.Add(new MockTradeQuery(matchesContext: true, enabled: true));
-            typeof(TradeQuerySearch)
-                .GetField("_tradeQueries", BindingFlags.NonPublic | BindingFlags.Instance)
-                ?.SetValue(search, null);
+            search.InvalidateTradeQueriesCache();
 
             Assert.IsTrue(search.AppliesTo(context));
         }

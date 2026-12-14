@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using MGAutoSell.Common;
 using MGAutoSell.Extensions;
 using MGAutoSell.Records;
 using RimWorld;
@@ -297,10 +298,7 @@ namespace MGAutoSell
         /// <param name="a">The first trader record.</param>
         /// <param name="b">The second trader record.</param>
         /// <returns>A signed integer indicating the relative sort order of <paramref name="a"/> and <paramref name="b"/>.</returns>
-        internal static int CompareTraders(TraderRecord a, TraderRecord b)
-        {
-            int leaderCompare = b.IsLeader.CompareTo(a.IsLeader);
-            return leaderCompare != 0 ? leaderCompare : b.Improvement.CompareTo(a.Improvement);
-        }
+        internal static int CompareTraders(TraderRecord a, TraderRecord b) =>
+            DomainHelpers.CompareTraders(a.IsLeader, a.Improvement, b.IsLeader, b.Improvement);
     }
 }

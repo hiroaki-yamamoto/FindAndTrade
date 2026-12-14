@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using HarmonyLib;
+using MGAutoSell.Common;
 using RimWorld;
 
 namespace MGAutoSell.HarmonyPatches
@@ -59,7 +60,7 @@ namespace MGAutoSell.HarmonyPatches
                 return;
             }
 
-            __result += extraLabel;
+            __result = DomainHelpers.AppendRuleLabel(Mod.Settings is { scanEveryStack: true }, __result, extraLabel);
         }
     }
 }

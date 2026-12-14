@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using HarmonyLib;
 using MGAutoSell.Caravans;
+using MGAutoSell.Common;
 using RimWorld;
 using Verse;
 
@@ -55,21 +56,8 @@ namespace MGAutoSell.HarmonyPatches
         /// Toggles membership of <paramref name="shuttle"/> in <paramref name="shuttles"/>.
         /// </summary>
         /// <returns><c>true</c> if the shuttle is now tracked; <c>false</c> if it was removed.</returns>
-        internal static bool ToggleShuttle(HashSet<Building_PassengerShuttle> shuttles, Building_PassengerShuttle shuttle)
-        {
-            if (shuttles == null || shuttle == null)
-            {
-                return false;
-            }
-
-            if (shuttles.Add(shuttle))
-            {
-                return true;
-            }
-
-            shuttles.Remove(shuttle);
-            return false;
-        }
+        internal static bool ToggleShuttle(HashSet<Building_PassengerShuttle> shuttles, Building_PassengerShuttle shuttle) =>
+            DomainHelpers.ToggleMembership(shuttles, shuttle);
 
         /// <summary>
         /// Removes <paramref name="building"/> from <paramref name="comp"/>'s tracked shuttles if it is a <see cref="Building_PassengerShuttle"/>.

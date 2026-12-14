@@ -39,24 +39,7 @@ namespace MGAutoSell.Query
         /// </remarks>
         /// <param name="options">The source sequence of <see cref="TraderKindDef"/> definitions.</param>
         /// <returns>A deduplicated list of <see cref="TraderKindDef"/> definitions with non-empty labels.</returns>
-        internal static List<TraderKindDef> FilterDistinctOptions(IEnumerable<TraderKindDef> options)
-        {
-            if (options == null)
-            {
-                return [];
-            }
-
-            var seenLabels = new HashSet<string>();
-            var result = new List<TraderKindDef>();
-            foreach (var option in options)
-            {
-                if (option != null && !string.IsNullOrWhiteSpace(option.label) && seenLabels.Add(option.label))
-                {
-                    result.Add(option);
-                }
-            }
-
-            return result;
-        }
+        internal static List<TraderKindDef> FilterDistinctOptions(IEnumerable<TraderKindDef> options) =>
+            TradeQueryEvaluator.DistinctByLabel(options, static option => option.label);
     }
 }

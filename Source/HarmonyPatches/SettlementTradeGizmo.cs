@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using HarmonyLib;
 using MGAutoSell.Caravans;
+using MGAutoSell.Common;
 using RimWorld.Planet;
 using Verse;
 
@@ -43,20 +44,7 @@ namespace MGAutoSell.HarmonyPatches
         /// Toggles membership of <paramref name="settlement"/> in <paramref name="settlements"/>.
         /// </summary>
         /// <returns><c>true</c> if the settlement is now tracked; <c>false</c> if it was removed.</returns>
-        internal static bool ToggleSettlement(HashSet<Settlement> settlements, Settlement settlement)
-        {
-            if (settlements == null || settlement == null)
-            {
-                return false;
-            }
-
-            if (settlements.Add(settlement))
-            {
-                return true;
-            }
-
-            settlements.Remove(settlement);
-            return false;
-        }
+        internal static bool ToggleSettlement(HashSet<Settlement> settlements, Settlement settlement) =>
+            DomainHelpers.ToggleMembership(settlements, settlement);
     }
 }

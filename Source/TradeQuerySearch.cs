@@ -36,16 +36,16 @@ namespace MGAutoSell
         }
 
         /// <summary>
-        /// Refreshes the cached <see cref="AllItems"/> and <see cref="TradeQueries"/> when the search configuration changes.
+        /// Refreshes the cached <see cref="AllItems"/> and invalidates <see cref="TradeQueries"/> when the search configuration changes.
         /// </summary>
         public override void Changed()
         {
             base.Changed();
             AllItems = this.GetPossibleItems();
-            _tradeQueries = children?.queries?
-                .OfType<ITradeQuery>()
-                .ToArray() ?? [];
+            _tradeQueries = null;
         }
+
+        internal void InvalidateTradeQueriesCache() => _tradeQueries = null;
 
         /// <summary>
         /// Evaluates whether all or any enabled <see cref="ITradeQuery"/> filters in this search match the given <paramref name="context"/>.
@@ -58,12 +58,12 @@ namespace MGAutoSell
                 .OfType<ITradeQuery>()
                 .ToArray() ?? [];
 
-            return !MatchAllQueries
-                ? TradeQueries.AnyX(
-                    x => (x as ThingQuery)?.Enabled is not false && x.AppliesDirectlyTo(context),
-                    Children?.anyMin ?? 1)
-                : TradeQueries.All(
-                    x => x is ThingQuery { Enabled: false } || x.AppliesDirectlyTo(context));
+            return TradeQueryEvaluator.EvaluateTradeQueries(
+                TradeQueries,
+                MatchAllQueries,
+                Children?.anyMin ?? 1,
+                static x => (x as ThingQuery)?.Enabled is not false,
+                x => x.AppliesDirectlyTo(context));
         }
     }
 }

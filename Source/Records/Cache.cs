@@ -54,7 +54,14 @@ public record TraderRecord(
 /// </summary>
 /// <param name="Item">The matched <see cref="ThingDef"/>.</param>
 /// <param name="Count">Total stack count on the map.</param>
-public record RuleRecord(ThingDef Item, int Count);
+public record RuleRecord(ThingDef Item, int Count) : ICountEntry
+{
+    /// <inheritdoc />
+    string ICountEntry.DisplayLabel => !string.IsNullOrEmpty(Item?.label) ? Item.LabelCap.ToString() : null;
+
+    /// <inheritdoc />
+    string ICountEntry.FallbackName => Item?.defName;
+}
 
 /// <summary>
 /// Represents a <see cref="ThingDef"/> that could potentially be purchased by an active buy rule.
@@ -62,14 +69,6 @@ public record RuleRecord(ThingDef Item, int Count);
 /// <param name="Item">The potential <see cref="ThingDef"/>.</param>
 /// <param name="Rule">Formatted label of the rule that matches the item.</param>
 public record PotentialItem(ThingDef Item, string Rule);
-
-/// <summary>
-/// Associates a strongly typed value with its pre-formatted UI display string to avoid repeated string allocations during rendering.
-/// </summary>
-/// <typeparam name="T">The type of the underlying value.</typeparam>
-/// <param name="Value">The raw value.</param>
-/// <param name="Label">The pre-formatted display string.</param>
-public record ItemAndLabel<T>(T Value, string Label);
 
 /// <summary>
 /// Summarizes the matched items and quantity range (<c>min</c> to <c>max</c>) for a <see cref="TradeRule"/>.
@@ -114,28 +113,6 @@ public record RuleUsage
         Range = this.Range;
     }
 
-    private static string FormatItemsList(List<RuleRecord> items)
-    {
-        if (items == null || items.Count == 0)
-        {
-            return string.Empty;
-        }
-
-        var sb = new StringBuilder();
-        for (int i = 0; i < items.Count; i++)
-        {
-            if (i > 0)
-            {
-                sb.Append('\n');
-            }
-
-            var entry = items[i];
-            string itemLabel = entry.Item != null
-                ? (!string.IsNullOrEmpty(entry.Item.label) ? entry.Item.LabelCap.ToString() : entry.Item.defName ?? string.Empty)
-                : string.Empty;
-            sb.Append("- ").Append(itemLabel).Append(" x").Append(entry.Count);
-        }
-
-        return sb.ToString();
-    }
+    private static string FormatItemsList(List<RuleRecord> items) =>
+        RuleUsageFormatter.FormatItemsList(items);
 }

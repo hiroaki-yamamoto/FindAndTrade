@@ -3,7 +3,9 @@
         <TargetFramework>net10.0</TargetFramework>
         <LangVersion>latest</LangVersion>
         <IsPackable>false</IsPackable>
-        <IsTestProject>true</IsTestProject>
+        <RunRimWorldTests Condition="'$(RunRimWorldTests)' == '' And Exists('..\..\..\Assembly-CSharp.dll')">true</RunRimWorldTests>
+        <RunRimWorldTests Condition="'$(RunRimWorldTests)' == ''">false</RunRimWorldTests>
+        <IsTestProject>$(RunRimWorldTests)</IsTestProject>
         <AssemblyName>MGAutoSell.Tests</AssemblyName>
         <RootNamespace>MGAutoSell.Tests</RootNamespace>
         <Version>1.7</Version>
@@ -19,16 +21,25 @@
     </ItemGroup>
 
     <ItemGroup>
+        <ProjectReference Include="..\Source.Core\MGAutoSell.Core.csproj" />
         <ProjectReference Include="..\Source\MGAutoSell.csproj" />
     </ItemGroup>
 
     <ItemGroup>
-        <Reference Include="TD_Find_Lib">
+        <Reference Include="TD_Find_Lib" Condition="Exists('..\..\RimWorld-TDFindLib\1.7\Assemblies\TD_Find_Lib.dll')">
             <HintPath>..\..\RimWorld-TDFindLib\1.7\Assemblies\TD_Find_Lib.dll</HintPath>
+            <Private>true</Private>
+        </Reference>
+        <Reference Include="TD_Find_Lib" Condition="!Exists('..\..\RimWorld-TDFindLib\1.7\Assemblies\TD_Find_Lib.dll')">
+            <HintPath>..\1.7\Assemblies\TD_Find_Lib.dll</HintPath>
             <Private>true</Private>
         </Reference>
         <Reference Include="TD_Find_Lib.Core" Condition="Exists('..\..\RimWorld-TDFindLib\1.7\Assemblies\TD_Find_Lib.Core.dll')">
             <HintPath>..\..\RimWorld-TDFindLib\1.7\Assemblies\TD_Find_Lib.Core.dll</HintPath>
+            <Private>true</Private>
+        </Reference>
+        <Reference Include="TD_Find_Lib.Core" Condition="!Exists('..\..\RimWorld-TDFindLib\1.7\Assemblies\TD_Find_Lib.Core.dll') And Exists('..\1.7\Assemblies\TD_Find_Lib.Core.dll')">
+            <HintPath>..\1.7\Assemblies\TD_Find_Lib.Core.dll</HintPath>
             <Private>true</Private>
         </Reference>
     </ItemGroup>

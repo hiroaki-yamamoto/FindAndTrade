@@ -5,6 +5,8 @@
     <Platform Name="x86" />
   </Configurations>
   <Folder Name="/Tests/" />
+  <Project Path="Source.Core/MGAutoSell.Core.csproj" />
   <Project Path="Source/MGAutoSell.csproj" />
+  <Project Path="Tests.Core/MGAutoSell.Core.Tests.csproj" />
   <Project Path="Tests/MGAutoSell.Tests.csproj" />
 </Solution>

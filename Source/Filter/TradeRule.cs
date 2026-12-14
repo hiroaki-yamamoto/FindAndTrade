@@ -23,7 +23,7 @@ namespace MGAutoSell.Filter
     /// bool invalid = rule.Invalid;   // false
     /// </code>
     /// </example>
-    public class TradeRule : IExposable, IQuerySearch
+    public class TradeRule : IExposable, IQuerySearch, ITradeRuleSpec
     {
         /// <summary>
         /// Target minimum quantity to purchase up to when <see cref="Mode"/> is <see cref="TradeMode.Import"/> or <see cref="TradeMode.Maintain"/>.
@@ -44,6 +44,21 @@ namespace MGAutoSell.Filter
         /// Specifies whether item quantities are counted per <see cref="ThingDef"/> or across the entire <see cref="TradeRule"/>.
         /// </summary>
         public TradeRuleAggregation Aggregation = TradeRuleAggregation.ThingDef;
+
+        /// <inheritdoc />
+        int ITradeRuleSpec.Import => Import;
+
+        /// <inheritdoc />
+        int ITradeRuleSpec.Export => Export;
+
+        /// <inheritdoc />
+        bool ITradeRuleSpec.Enabled => Enabled;
+
+        /// <inheritdoc />
+        TradeRuleAggregation ITradeRuleSpec.Aggregation => Aggregation;
+
+        /// <inheritdoc />
+        TradeMode ITradeRuleSpec.Mode => Mode;
 
         /// <summary>
         /// The underlying query search filter defining which items match this rule.
@@ -78,23 +93,23 @@ namespace MGAutoSell.Filter
         /// <summary>
         /// Gets a value indicating whether this rule is permitted to sell matching items.
         /// </summary>
-        public bool AllowSell => (Export > 0 || NoConfig) && Mode is TradeMode.Export or TradeMode.Maintain;
+        public bool AllowSell => TradeRulePolicy.AllowsSell(Mode, Import, Export);
 
         /// <summary>
         /// Gets a value indicating whether this rule is permitted to buy matching items.
         /// </summary>
-        public bool AllowBuy => Import > 0 && Mode is TradeMode.Import or TradeMode.Maintain;
+        public bool AllowBuy => TradeRulePolicy.AllowsBuy(Mode, Import);
 
         /// <summary>
         /// Gets a value indicating whether the rule has no explicit export threshold configured.
         /// </summary>
-        public bool NoConfig => Export == 0 && (Mode == TradeMode.Export || Import == 0);
+        public bool NoConfig => TradeRulePolicy.IsNoConfig(Mode, Import, Export);
 
         /// <summary>
         /// Gets a value indicating whether the rule's import and export thresholds are in an invalid state
         /// (e.g., negative thresholds or <see cref="Import"/> exceeding <see cref="Export"/> when both are positive).
         /// </summary>
-        public bool Invalid => (Export > 0 && Import > 0 && Import > Export) || Import < 0 || Export < 0;
+        public bool Invalid => TradeRulePolicy.IsInvalid(Import, Export);
 
         /// <summary>
         /// Serializes and deserializes rule fields via RimWorld's Scribe system.
@@ -193,20 +208,5 @@ namespace MGAutoSell.Filter
             ExportBuffer = Export.ToString();
             ImportBuffer = Import.ToString();
         }
-    }
-
-    /// <summary>
-    /// Defines the trading direction for a <see cref="TradeRule"/>.
-    /// </summary>
-    public enum TradeMode
-    {
-        /// <summary>Sell excess colony items down to <see cref="TradeRule.Export"/>.</summary>
-        Export,
-
-        /// <summary>Buy items from traders up to <see cref="TradeRule.Import"/>.</summary>
-        Import,
-
-        /// <summary>Maintain colony inventory between <see cref="TradeRule.Import"/> and <see cref="TradeRule.Export"/>.</summary>
-        Maintain
     }
 }

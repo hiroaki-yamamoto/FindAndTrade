@@ -90,7 +90,7 @@ namespace MGAutoSell.Processing
         /// </remarks>
         public (int min, int max) CalculateRuleRange(
             TradeRuleAggregation aggregation,
-            IReadOnlyList<RuleRecord> groupedRecords,
+            IReadOnlyList<ICountEntry> groupedRecords,
             int totalCount)
         {
             if (groupedRecords == null || groupedRecords.Count == 0)

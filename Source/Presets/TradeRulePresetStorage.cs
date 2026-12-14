@@ -9,45 +9,6 @@ using Verse;
 namespace MGAutoSell.Presets
 {
     /// <summary>
-    /// Metadata header for a saved trade rule preset file.
-    /// </summary>
-    public class TradeRulePresetHeader
-    {
-        /// <summary>
-        /// Gets the display name of the preset (file name without extension).
-        /// </summary>
-        public string Name { get; }
-
-        /// <summary>
-        /// Gets the full file system path to the preset XML file.
-        /// </summary>
-        public string FilePath { get; }
-
-        /// <summary>
-        /// Gets the last modified timestamp of the preset file, or <see cref="DateTime.MinValue"/> if unavailable.
-        /// </summary>
-        public DateTime LastWriteTime { get; }
-
-        /// <summary>
-        /// Initializes a new instance of the <see cref="TradeRulePresetHeader"/> class from a file path.
-        /// </summary>
-        /// <param name="filePath">The path to the preset XML file.</param>
-        public TradeRulePresetHeader(string filePath)
-        {
-            FilePath = filePath;
-            Name = Path.GetFileNameWithoutExtension(filePath);
-            try
-            {
-                LastWriteTime = File.GetLastWriteTime(filePath);
-            }
-            catch
-            {
-                LastWriteTime = DateTime.MinValue;
-            }
-        }
-    }
-
-    /// <summary>
     /// Handles persistent storage, file management, and clipboard operations for trade rule presets.
     /// Presets are stored under the RimWorld user save data directory so they are shared across all saves.
     /// </summary>
@@ -98,29 +59,9 @@ namespace MGAutoSell.Presets
         /// <returns>A list of <see cref="TradeRulePresetHeader"/> objects sorted newest first.</returns>
         public static List<TradeRulePresetHeader> GetPresetHeaders()
         {
-            var list = new List<TradeRulePresetHeader>();
-            try
-            {
-                string dir = PresetDirectory;
-                if (!Directory.Exists(dir))
-                {
-                    return list;
-                }
-
-                var files = Directory.GetFiles(dir, "*.xml");
-                for (int i = 0; i < files.Length; i++)
-                {
-                    list.Add(new TradeRulePresetHeader(files[i]));
-                }
-
-                list.Sort(static (a, b) => b.LastWriteTime.CompareTo(a.LastWriteTime));
-            }
-            catch (Exception ex)
-            {
-                Log.Error($"[FindAndTrade] Failed to get preset headers: {ex}");
-            }
-
-            return list;
+            return PresetStorageCore.GetPresetHeaders(
+                PresetDirectory,
+                static ex => Log.Error($"[FindAndTrade] Failed to get preset headers: {ex}"));
         }
 
         /// <summary>
@@ -130,14 +71,7 @@ namespace MGAutoSell.Presets
         /// <returns><c>true</c> if the corresponding XML file exists; otherwise, <c>false</c>.</returns>
         public static bool PresetExists(string name)
         {
-            string sanitized = SanitizePresetFileName(name);
-            if (string.IsNullOrEmpty(sanitized))
-            {
-                return false;
-            }
-
-            string path = Path.Combine(PresetDirectory, sanitized + ".xml");
-            return File.Exists(path);
+            return PresetStorageCore.PresetExists(PresetDirectory, name, GenFile.SanitizedFileName);
         }
 
         /// <summary>
@@ -236,24 +170,10 @@ namespace MGAutoSell.Presets
         /// <returns><c>true</c> if the file was deleted; otherwise, <c>false</c>.</returns>
         public static bool DeletePreset(string filePath, out string error)
         {
-            error = null;
-            try
-            {
-                if (!string.IsNullOrEmpty(filePath) && File.Exists(filePath))
-                {
-                    File.Delete(filePath);
-                    return true;
-                }
-
-                error = "File does not exist.";
-                return false;
-            }
-            catch (Exception ex)
-            {
-                error = ex.Message;
-                Log.Error($"[FindAndTrade] Failed to delete preset '{filePath}': {ex}");
-                return false;
-            }
+            return PresetStorageCore.DeletePreset(
+                filePath,
+                out error,
+                ex => Log.Error($"[FindAndTrade] Failed to delete preset '{filePath}': {ex}"));
         }
 
         /// <summary>
@@ -355,29 +275,16 @@ namespace MGAutoSell.Presets
         /// <param name="overwrite">If <c>true</c>, removes all existing rules from <paramref name="targetRules"/> first.</param>
         public static void ApplyPresetToCollection(IList<TradeRule> targetRules, TradeRulePreset preset, bool overwrite)
         {
-            if (targetRules == null || preset?.rules == null)
-            {
-                return;
-            }
-
-            if (overwrite)
-            {
-                while (targetRules.Count > 0)
-                {
-                    targetRules.RemoveAt(targetRules.Count - 1);
-                }
-            }
-
-            for (int i = 0; i < preset.rules.Count; i++)
-            {
-                var rule = preset.rules[i];
-                if (rule != null)
+            PresetStorageCore.ApplyPresetToCollection(
+                targetRules,
+                preset?.rules,
+                overwrite,
+                static rule =>
                 {
                     var cloned = rule.Clone();
                     InitRule(cloned);
-                    targetRules.Add(cloned);
-                }
-            }
+                    return cloned;
+                });
         }
 
         /// <summary>
@@ -387,31 +294,7 @@ namespace MGAutoSell.Presets
         /// <returns>A sanitized file name, or an empty string if <paramref name="name"/> contains no valid characters.</returns>
         public static string SanitizePresetFileName(string name)
         {
-            if (string.IsNullOrWhiteSpace(name))
-            {
-                return string.Empty;
-            }
-
-            name = name.Trim();
-            try
-            {
-                return GenFile.SanitizedFileName(name);
-            }
-            catch
-            {
-                var invalidChars = Path.GetInvalidFileNameChars();
-                var chars = name.Trim().ToCharArray();
-                int writeIdx = 0;
-                for (int i = 0; i < chars.Length; i++)
-                {
-                    if (Array.IndexOf(invalidChars, chars[i]) < 0)
-                    {
-                        chars[writeIdx++] = chars[i];
-                    }
-                }
-
-                return new string(chars, 0, writeIdx);
-            }
+            return PresetStorageCore.SanitizePresetFileName(name, GenFile.SanitizedFileName);
         }
 
         private static void InitPresetRules(TradeRulePreset preset)

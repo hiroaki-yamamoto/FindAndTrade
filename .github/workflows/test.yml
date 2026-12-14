@@ -22,5 +22,8 @@ jobs:
       - name: Restore dependencies
         run: dotnet restore
 
+      - name: Build solution
+        run: dotnet build --no-restore -c Debug
+
       - name: Run unit tests
         run: dotnet test --no-restore -c Debug

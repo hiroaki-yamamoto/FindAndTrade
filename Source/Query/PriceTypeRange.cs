@@ -57,18 +57,9 @@ namespace MGAutoSell.Query
         /// <param name="max">The maximum <see cref="PriceType"/>.</param>
         public PriceTypeRange(PriceType min, PriceType max)
         {
-            if (min == Undefined)
-            {
-                min = VeryCheap;
-            }
-
-            if (max == Undefined)
-            {
-                max = Exorbitant;
-            }
-
-            this.min = min;
-            this.max = max;
+            var normalized = new TradePriceRange((TradePriceTier)min, (TradePriceTier)max);
+            this.min = (PriceType)normalized.Min;
+            this.max = (PriceType)normalized.Max;
         }
 
         /// <summary>
@@ -87,7 +78,7 @@ namespace MGAutoSell.Query
         /// Formats the range as <c>"{min}~{max}"</c>.
         /// </summary>
         /// <returns>A string representation of the range.</returns>
-        public readonly override string ToString() => $"{min}~{max}";
+        public readonly override string ToString() => new TradePriceRange((TradePriceTier)min, (TradePriceTier)max).ToString();
 
         /// <inheritdoc />
         public readonly override bool Equals(object obj) => obj is PriceTypeRange other && Equals(other);
@@ -110,7 +101,8 @@ namespace MGAutoSell.Query
         /// </summary>
         /// <param name="p">The <see cref="PriceType"/> to test.</param>
         /// <returns><c>true</c> if <paramref name="p"/> is between <see cref="min"/> and <see cref="max"/> inclusive; otherwise, <c>false</c>.</returns>
-        public readonly bool Includes(PriceType p) => p != Undefined && p >= min && p <= max;
+        public readonly bool Includes(PriceType p) =>
+            new TradePriceRange((TradePriceTier)min, (TradePriceTier)max).Includes((TradePriceTier)p);
 
         /// <summary>
         /// Parses a <see cref="PriceTypeRange"/> from a tilde-separated string (<c>"Min~Max"</c>).
@@ -120,33 +112,8 @@ namespace MGAutoSell.Query
         /// <exception cref="FormatException">Thrown when <paramref name="s"/> is null, empty, or does not contain two valid <see cref="PriceType"/> tokens.</exception>
         public static PriceTypeRange FromString(string s)
         {
-            if (string.IsNullOrWhiteSpace(s))
-            {
-                throw new FormatException("PriceTypeRange string cannot be null or whitespace.");
-            }
-
-            int separatorIndex = s.IndexOf('~');
-            if (separatorIndex <= 0 || separatorIndex >= s.Length - 1)
-            {
-                throw new FormatException($"Invalid PriceTypeRange format '{s}'. Expected 'Min~Max'.");
-            }
-
-            var minSpan = s.AsSpan(0, separatorIndex).Trim();
-            var maxSpan = s.AsSpan(separatorIndex + 1).Trim();
-
-            var minVal = ParsePriceType(minSpan, s);
-            var maxVal = ParsePriceType(maxSpan, s);
-            return new PriceTypeRange(minVal, maxVal);
-        }
-
-        private static PriceType ParsePriceType(ReadOnlySpan<char> token, string original)
-        {
-            if (Enum.TryParse<PriceType>(token, ignoreCase: true, out var parsed) && Enum.IsDefined(typeof(PriceType), parsed))
-            {
-                return parsed;
-            }
-
-            return ParseHelper.FromString<PriceType>(token.ToString());
+            var parsed = TradePriceRange.FromString(s, static token => (TradePriceTier)ParseHelper.FromString<PriceType>(token));
+            return new PriceTypeRange((PriceType)parsed.Min, (PriceType)parsed.Max);
         }
 
         /// <summary>

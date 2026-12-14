@@ -30,9 +30,7 @@ namespace MGAutoSell.Query
         /// </summary>
         /// <param name="price">The unit price to test.</param>
         /// <returns><c>true</c> if <paramref name="price"/> is within the range; otherwise, <c>false</c>.</returns>
-        internal bool MatchesPriceAmount(float price)
-        {
-            return price >= sel.min && price <= sel.max;
-        }
+        internal bool MatchesPriceAmount(float price) =>
+            TradeQueryEvaluator.MatchesPriceAmount(price, sel.min, sel.max);
     }
 }

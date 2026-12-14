@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Globalization;
 using MGAutoSell.Filter;
 using Verse;
 
@@ -72,31 +71,14 @@ namespace MGAutoSell.Presets
             if (Scribe.mode == LoadSaveMode.Saving)
             {
                 // Serialize as ISO 8601 round-trip string using InvariantCulture
-                createdAtStr = createdAt.ToString("o", CultureInfo.InvariantCulture);
+                createdAtStr = PresetStorageCore.FormatCreatedAt(createdAt);
             }
 
             Scribe_Values.Look(ref createdAtStr, nameof(createdAt));
 
             if (Scribe.mode == LoadSaveMode.LoadingVars)
             {
-                if (!createdAtStr.NullOrEmpty())
-                {
-                    // Attempt ISO 8601 (roundtrip), invariant culture, current culture, and general parse
-                    if (DateTime.TryParse(createdAtStr, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out var parsedDate) ||
-                        DateTime.TryParse(createdAtStr, CultureInfo.CurrentCulture, DateTimeStyles.None, out parsedDate) ||
-                        DateTime.TryParse(createdAtStr, out parsedDate))
-                    {
-                        createdAt = parsedDate;
-                    }
-                    else
-                    {
-                        createdAt = DateTime.UtcNow;
-                    }
-                }
-                else
-                {
-                    createdAt = DateTime.UtcNow;
-                }
+                createdAt = PresetStorageCore.ParseCreatedAt(createdAtStr);
             }
 
             Scribe_Collections.Look(ref rules, nameof(rules), LookMode.Deep);

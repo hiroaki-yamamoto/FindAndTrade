@@ -22,33 +22,7 @@ namespace MGAutoSell
         float Distance,
         float Silver,
         float FuelRequirement,
-        SettlementTradePriority Priority);
-
-    /// <summary>
-    /// Priority classification for candidate settlement trade routes based on silver-to-fuel efficiency.
-    /// </summary>
-    public enum SettlementTradePriority
-    {
-        /// <summary>
-        /// Fallback route with low silver-to-fuel ratio (ratio &lt;= 2).
-        /// </summary>
-        Backup,
-
-        /// <summary>
-        /// Low-priority route with moderate silver-to-fuel ratio (2 &lt; ratio &lt; 4).
-        /// </summary>
-        Low,
-
-        /// <summary>
-        /// Medium-priority route with high silver-to-fuel ratio (ratio &gt;= 4) where the settlement has limited extra silver.
-        /// </summary>
-        Medium,
-
-        /// <summary>
-        /// Highest-priority route with high silver-to-fuel ratio (ratio &gt; 4) and abundant settlement silver reserves.
-        /// </summary>
-        High
-    }
+        SettlementTradePriority Priority) : ITradeRoute;
 
     /// <summary>
     /// Game-wide component managing trade rules, processed traders, map sell caches, and scheduled background cache refreshes.
@@ -280,22 +254,11 @@ namespace MGAutoSell
         /// <returns>The quantity of silver held, or <c>0</c> if none is present.</returns>
         internal static int GetSilverCountFromStock(IReadOnlyList<Thing> stock, ThingDef silverDef = null)
         {
-            if (stock == null || stock.Count == 0)
-            {
-                return 0;
-            }
-
-            silverDef ??= ThingDefOf.Silver;
-            for (int i = 0; i < stock.Count; i++)
-            {
-                var thing = stock[i];
-                if (thing != null && thing.def == silverDef)
-                {
-                    return thing.stackCount;
-                }
-            }
-
-            return 0;
+            return SettlementRoutingCore.GetSilverCountFromStock(
+                stock,
+                silverDef ?? ThingDefOf.Silver,
+                static t => t.def,
+                static t => t.stackCount);
         }
 
         /// <summary>

@@ -93,30 +93,11 @@ namespace MGAutoSell
             }
 
             designatedSet ??= BuildJunkDesignationSet(allItems);
-            int writeIndex = 0;
-            for (int readIndex = 0; readIndex < allItems.Count; readIndex++)
-            {
-                var item = allItems[readIndex];
-                if (IsDesignatedJunk(item, designatedSet))
-                {
-                    if (!thingDictionary.TryGetValue(item.def, out var list))
-                    {
-                        list = [];
-                        thingDictionary[item.def] = list;
-                    }
-
-                    list.Add(item);
-                }
-                else
-                {
-                    allItems[writeIndex++] = item;
-                }
-            }
-
-            if (writeIndex < allItems.Count)
-            {
-                allItems.RemoveRange(writeIndex, allItems.Count - writeIndex);
-            }
+            MapCacheCore.ExtractJunkInto(
+                allItems,
+                thingDictionary,
+                static item => item.def,
+                item => IsDesignatedJunk(item, designatedSet));
         }
 
         /// <summary>
@@ -162,84 +143,17 @@ namespace MGAutoSell
             Func<TradeRule, Thing, bool> itemMatcher = null,
             Func<ThingDef, bool> isSellable = null)
         {
-            var sellDictionary = new Dictionary<ThingDef, int>();
-            if (allItems == null || allItems.Count == 0 || rules == null)
-            {
-                return sellDictionary;
-            }
-
-            thingDictionary ??= new Dictionary<ThingDef, List<Thing>>();
-            ruleDictionary ??= new Dictionary<TradeRule, List<Thing>>();
-            isSellable ??= TradeUtility.EverPlayerSellable;
-
-            foreach (var rule in rules)
-            {
-                if (rule is not { Enabled: true })
-                {
-                    continue;
-                }
-
-                if (itemMatcher == null && (rule.search?.Children?.queries == null || rule.search.Children.queries.Count == 0))
-                {
-                    continue;
-                }
-
-                List<Thing> matchedForRule = null;
-                bool allowSell = rule.AllowSell;
-                int writeIndex = 0;
-
-                for (int readIndex = 0; readIndex < allItems.Count; readIndex++)
-                {
-                    var item = allItems[readIndex];
-                    bool matches = itemMatcher != null ? itemMatcher(rule, item) : rule.search.AppliesTo(item);
-                    if (!matches)
-                    {
-                        if (allowSell)
-                        {
-                            allItems[writeIndex++] = item;
-                        }
-
-                        continue;
-                    }
-
-                    matchedForRule ??= [];
-                    matchedForRule.Add(item);
-
-                    if (!allowSell)
-                    {
-                        continue;
-                    }
-
-                    if (!isSellable(item.def))
-                    {
-                        // Non-sellable items remain in allItems and are excluded from the rule's sell list.
-                        matchedForRule.RemoveAt(matchedForRule.Count - 1);
-                        allItems[writeIndex++] = item;
-                        continue;
-                    }
-
-                    if (!thingDictionary.TryGetValue(item.def, out var defItems))
-                    {
-                        defItems = [];
-                        thingDictionary[item.def] = defItems;
-                    }
-
-                    defItems.Add(item);
-                    sellDictionary.TryAdd(item.def, rule.Export);
-                }
-
-                if (matchedForRule is { Count: > 0 })
-                {
-                    ruleDictionary[rule] = matchedForRule;
-                }
-
-                if (allowSell && writeIndex < allItems.Count)
-                {
-                    allItems.RemoveRange(writeIndex, allItems.Count - writeIndex);
-                }
-            }
-
-            return sellDictionary;
+            return MapCacheCore.DoRules(
+                allItems,
+                rules,
+                ref thingDictionary,
+                ref ruleDictionary,
+                static item => item.def,
+                itemMatcher == null
+                    ? static rule => rule.search?.Children?.queries != null && rule.search.Children.queries.Count > 0
+                    : null,
+                itemMatcher ?? (static (rule, item) => rule.search.AppliesTo(item)),
+                isSellable ?? TradeUtility.EverPlayerSellable);
         }
 
         /// <summary>
@@ -290,83 +204,34 @@ namespace MGAutoSell
 
             moneyFormatter ??= static v => v.ToStringMoney();
 
-            var sellEntries = new List<SellRecord>(thingDictionary.Count);
-            var emptyKeys = new List<ThingDef>();
-
-            foreach (var (thingDef, items) in thingDictionary)
-            {
-                if (items == null || items.Count == 0)
+            return MapCacheCore.GetEntries(
+                sellDictionary,
+                thingDictionary,
+                OrderCalculator,
+                unitPriceEvaluator ?? (item =>
                 {
-                    emptyKeys.Add(thingDef);
-                    continue;
-                }
-
-                float priceTotal = 0f;
-                int itemsTotal = 0;
-
-                if (unitPriceEvaluator != null)
-                {
-                    for (int i = 0; i < items.Count; i++)
-                    {
-                        var item = items[i];
-                        int stackCount = item.stackCount;
-                        priceTotal += unitPriceEvaluator(item) * stackCount;
-                        itemsTotal += stackCount;
-                    }
-                }
-                else
-                {
+                    var thingDef = item.def;
                     float drugBonus = thingDef.IsNonMedicalDrug ? drugBonusRaw : 0f;
                     float animalProduceBonus = (thingDef.IsLeather || thingDef.IsMeat || thingDef.IsWool)
                         ? animalProduceBonusRaw
                         : 0f;
-                    float humanPawn = ideologyActive && items[0] is Pawn pawn && pawn.RaceProps.Humanlike
+                    float humanPawn = ideologyActive && item is Pawn pawn && pawn.RaceProps.Humanlike
                         ? 0.6f
                         : 1f;
 
-                    for (int i = 0; i < items.Count; i++)
-                    {
-                        var item = items[i];
-                        int stackCount = item.stackCount;
-                        priceTotal += TradeUtility.GetPricePlayerSell(
-                            item,
-                            traderPriceType,
-                            humanPawn,
-                            playerNegotiator,
-                            settlement,
-                            drugBonus,
-                            animalProduceBonus) * stackCount;
-                        itemsTotal += stackCount;
-                    }
-                }
-
-                int sellDown = sellDictionary != null && sellDictionary.TryGetValue(thingDef, out int exportLimit)
-                    ? exportLimit
-                    : 0;
-
-                if (!OrderCalculator.TryCalculateSellValuation(
-                        priceTotal,
-                        itemsTotal,
-                        sellDown,
-                        out int sellableCount,
-                        out float roundedTotal,
-                        out float unitPrice))
-                {
-                    continue;
-                }
-
-                var total = new ItemAndLabel<float>(roundedTotal, moneyFormatter(roundedTotal));
-                var pricePerItem = new ItemAndLabel<float>(unitPrice, moneyFormatter(unitPrice));
-                sellEntries.Add(new SellRecord(thingDef, sellableCount, total, pricePerItem));
-            }
-
-            for (int i = 0; i < emptyKeys.Count; i++)
-            {
-                thingDictionary.Remove(emptyKeys[i]);
-            }
-
-            sellEntries.Sort(static (a, b) => b.Total.Value.CompareTo(a.Total.Value));
-            return sellEntries;
+                    return TradeUtility.GetPricePlayerSell(
+                        item,
+                        traderPriceType,
+                        humanPawn,
+                        playerNegotiator,
+                        settlement,
+                        drugBonus,
+                        animalProduceBonus);
+                }),
+                static item => item.stackCount,
+                moneyFormatter,
+                static (def, count, total, price) => new SellRecord(def, count, total, price),
+                static entry => entry.Total.Value);
         }
 
         /// <summary>
@@ -392,57 +257,13 @@ namespace MGAutoSell
                 return [];
             }
 
-            var result = new Dictionary<TradeRule, RuleUsage>(ruleDictionary.Count);
-            var countsByDef = new Dictionary<ThingDef, int>();
-
-            foreach (var (rule, items) in ruleDictionary)
-            {
-                if (items == null || items.Count == 0)
-                {
-                    continue;
-                }
-
-                countsByDef.Clear();
-                int totalCount = 0;
-
-                for (int i = 0; i < items.Count; i++)
-                {
-                    var item = items[i];
-                    int stackCount = item.stackCount;
-                    totalCount += stackCount;
-
-                    if (countsByDef.TryGetValue(item.def, out int existing))
-                    {
-                        countsByDef[item.def] = existing + stackCount;
-                    }
-                    else
-                    {
-                        countsByDef[item.def] = stackCount;
-                    }
-                }
-
-                if (totalCount <= 0)
-                {
-                    continue;
-                }
-
-                var grouped = new List<RuleRecord>(countsByDef.Count);
-                foreach (var (def, count) in countsByDef)
-                {
-                    grouped.Add(new RuleRecord(def, count));
-                }
-
-                var (min, max) = OrderCalculator.CalculateRuleRange(rule.Aggregation, grouped, totalCount);
-                if (max <= 0)
-                {
-                    continue;
-                }
-
-                var range = (new ItemAndLabel<int>(min, "x" + min), new ItemAndLabel<int>(max, "x" + max));
-                result[rule] = new RuleUsage(grouped, range);
-            }
-
-            return result;
+            return MapCacheCore.GetRuleCounts(
+                ruleDictionary,
+                OrderCalculator,
+                static item => item.def,
+                static item => item.stackCount,
+                static (def, count) => new RuleRecord(def, count),
+                static (grouped, range) => new RuleUsage(grouped, range));
         }
 
         /// <summary>
@@ -475,41 +296,12 @@ namespace MGAutoSell
                 }
             }
 
-            var seen = new HashSet<PotentialItem>();
-            var potentialItems = new List<PotentialItem>();
-
-            for (int i = 0; i < rules.Count; i++)
-            {
-                var rule = rules[i];
-                if (rule is not { Enabled: true, AllowBuy: true } || rule.search == null)
-                {
-                    continue;
-                }
-
-                var possibleDefs = rule.search.AllItems ??= rule.search.GetPossibleItems();
-                if (possibleDefs.Count == 0)
-                {
-                    continue;
-                }
-
-                string formattedRuleName = $"<i>({rule.search.name})</i>";
-                for (int j = 0; j < possibleDefs.Count; j++)
-                {
-                    var def = possibleDefs[j];
-                    if (soldDefs.Contains(def))
-                    {
-                        continue;
-                    }
-
-                    var candidate = new PotentialItem(def, formattedRuleName);
-                    if (seen.Add(candidate))
-                    {
-                        potentialItems.Add(candidate);
-                    }
-                }
-            }
-
-            return potentialItems;
+            return MapCacheCore.GetPossibleItemsList(
+                rules,
+                soldDefs,
+                static rule => rule.search != null ? (rule.search.AllItems ??= rule.search.GetPossibleItems()) : null,
+                static rule => rule.search?.name,
+                static (def, formattedRuleName) => new PotentialItem(def, formattedRuleName));
         }
 
         /// <summary>
@@ -531,34 +323,12 @@ namespace MGAutoSell
                 return [];
             }
 
-            var possibleItems = new List<ThingDef>();
-            int writeIndex = 0;
-
-            for (int readIndex = 0; readIndex < itemCache.Count; readIndex++)
-            {
-                var candidate = itemCache[readIndex];
-                try
-                {
-                    if (search.AppliesTo(candidate))
-                    {
-                        possibleItems.Add(candidate.def);
-                    }
-
-                    itemCache[writeIndex++] = candidate;
-                }
-                catch
-                {
-                    Log.Warning(
-                        $"An error occured while matching ThingDef {candidate.def.defName} for a rule, removing it from the list.\nIt's possible this item has a complex creation process, hence the error.");
-                }
-            }
-
-            if (writeIndex < itemCache.Count)
-            {
-                itemCache.RemoveRange(writeIndex, itemCache.Count - writeIndex);
-            }
-
-            return possibleItems;
+            return MapCacheCore.GetPossibleItems(
+                itemCache,
+                candidate => search.AppliesTo(candidate),
+                static candidate => candidate.def,
+                static (candidate, _) => Log.Warning(
+                    $"An error occured while matching ThingDef {candidate.def.defName} for a rule, removing it from the list.\nIt's possible this item has a complex creation process, hence the error."));
         }
 
         /// <summary>
@@ -835,22 +605,11 @@ namespace MGAutoSell
             bool autoTrade,
             HashSet<int> autoTraderIDs)
         {
-            if (traders == null || traders.Count == 0 || !autoTrade || autoTraderIDs == null || autoTraderIDs.Count == 0)
-            {
-                return traders ?? [];
-            }
-
-            var allowedTraders = new List<TraderRecord>(traders.Count);
-            for (int i = 0; i < traders.Count; i++)
-            {
-                var candidate = traders[i];
-                if (candidate?.Pawn != null && autoTraderIDs.Contains(candidate.Pawn.thingIDNumber))
-                {
-                    allowedTraders.Add(candidate);
-                }
-            }
-
-            return allowedTraders.Count > 0 ? allowedTraders : traders;
+            return MapCacheCore.FilterAllowedTraders(
+                traders,
+                autoTrade,
+                autoTraderIDs,
+                static candidate => candidate.Pawn?.thingIDNumber);
         }
 
         /// <summary>
@@ -859,21 +618,8 @@ namespace MGAutoSell
         /// <remarks>
         /// Time Complexity: O(S) where S is the number of sell entries. Space Complexity: O(1).
         /// </remarks>
-        internal static float CalculateTotalSilver(IReadOnlyList<SellRecord> sellEntries)
-        {
-            if (sellEntries == null || sellEntries.Count == 0)
-            {
-                return 0f;
-            }
-
-            float rawTotalSilver = 0f;
-            for (int i = 0; i < sellEntries.Count; i++)
-            {
-                rawTotalSilver += sellEntries[i].Total.Value;
-            }
-
-            return (float)Math.Round(rawTotalSilver, 0);
-        }
+        internal static float CalculateTotalSilver(IReadOnlyList<SellRecord> sellEntries) =>
+            MapCacheCore.CalculateTotalSilver(sellEntries, static entry => entry.Total.Value);
 
         /// <summary>
         /// Selects the negotiator pawn with the highest <see cref="TraderRecord.Improvement"/> from <paramref name="traders"/>.
@@ -881,50 +627,18 @@ namespace MGAutoSell
         /// <remarks>
         /// Time Complexity: O(T) single pass where T is the number of candidate traders. Space Complexity: O(1).
         /// </remarks>
-        internal static Pawn SelectBestNegotiator(IReadOnlyList<TraderRecord> traders)
-        {
-            if (traders == null || traders.Count == 0)
-            {
-                return null;
-            }
-
-            var best = traders[0];
-            for (int i = 1; i < traders.Count; i++)
-            {
-                if (traders[i].Improvement > best.Improvement)
-                {
-                    best = traders[i];
-                }
-            }
-
-            return best.Pawn;
-        }
+        internal static Pawn SelectBestNegotiator(IReadOnlyList<TraderRecord> traders) =>
+            MapCacheCore.SelectBestNegotiator(
+                traders,
+                static candidate => candidate.Improvement,
+                static candidate => candidate.Pawn);
 
         private static List<Thing> ExtractJunkItemsInPlace(List<Thing> allItems, HashSet<Thing> designatedSet = null)
         {
             designatedSet ??= BuildJunkDesignationSet(allItems);
-            var junk = new List<Thing>();
-            int writeIndex = 0;
-
-            for (int readIndex = 0; readIndex < allItems.Count; readIndex++)
-            {
-                var item = allItems[readIndex];
-                if (IsDesignatedJunk(item, designatedSet))
-                {
-                    junk.Add(item);
-                }
-                else
-                {
-                    allItems[writeIndex++] = item;
-                }
-            }
-
-            if (writeIndex < allItems.Count)
-            {
-                allItems.RemoveRange(writeIndex, allItems.Count - writeIndex);
-            }
-
-            return junk;
+            return MapCacheCore.ExtractJunkItemsInPlace(
+                allItems,
+                item => IsDesignatedJunk(item, designatedSet));
         }
 
         internal static HashSet<Thing> BuildJunkDesignationSet(IReadOnlyList<Thing> items)

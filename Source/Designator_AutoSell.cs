@@ -1,5 +1,6 @@
 using System.Linq;
 using HarmonyLib;
+using MGAutoSell.Common;
 using RimWorld;
 using Verse;
 
@@ -69,9 +70,9 @@ namespace MGAutoSell
         /// <returns><c>true</c> if the definition is sellable and haulable; otherwise, <c>false</c>.</returns>
         internal static bool IsDefDesignatableAsJunk(ThingDef def)
         {
-            return def != null &&
-                   def.tradeability is Tradeability.Sellable or Tradeability.All &&
-                   def.EverHaulable;
+            return def != null && DomainHelpers.IsDefDesignatableAsJunk(
+                def.tradeability is Tradeability.Sellable or Tradeability.All,
+                def.EverHaulable);
         }
 
         /// <inheritdoc />

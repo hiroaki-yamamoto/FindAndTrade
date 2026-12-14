@@ -349,11 +349,7 @@ namespace MGAutoSell.Tests
         public static SettlementTracker CreateSettlementTracker()
         {
             var tracker = (SettlementTracker)RuntimeHelpers.GetUninitializedObject(typeof(SettlementTracker));
-            tracker.Settlements = [];
-            tracker.Shuttles = [];
-            typeof(SettlementTracker)
-                .GetField("_distanceCache", BindingFlags.NonPublic | BindingFlags.Instance)
-                ?.SetValue(tracker, new Dictionary<(Map, Settlement), float>());
+            tracker.InitializeForTest();
             return tracker;
         }
     }

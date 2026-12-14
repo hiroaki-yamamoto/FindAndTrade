@@ -1,4 +1,4 @@
-using System.Globalization;
+using MGAutoSell.Filter;
 using UnityEngine;
 using Verse;
 
@@ -39,28 +39,8 @@ namespace MGAutoSell.Extensions
         /// <param name="val">Reference to the integer value being edited.</param>
         /// <param name="buffer">Reference to the string edit buffer.</param>
         /// <returns><c>true</c> if <paramref name="buffer"/> or <paramref name="val"/> was updated; otherwise, <c>false</c>.</returns>
-        internal static bool TryUpdateIntFieldFromText(string input, ref int val, ref string buffer)
-        {
-            if (input == null || input == buffer)
-            {
-                return false;
-            }
-
-            if (int.TryParse(input, NumberStyles.Integer, CultureInfo.InvariantCulture, out int parsed))
-            {
-                val = Mathf.Clamp(parsed, 0, (int)1E+09);
-                buffer = val.ToString(CultureInfo.InvariantCulture);
-                return true;
-            }
-
-            if (input.Length == 0 || input == "-")
-            {
-                buffer = input;
-                return true;
-            }
-
-            return false;
-        }
+        internal static bool TryUpdateIntFieldFromText(string input, ref int val, ref string buffer) =>
+            TradeRulePolicy.TryUpdateIntFieldFromText(input, ref val, ref buffer);
 
         /// <summary>
         /// Draws a text label in <paramref name="row"/> using <see cref="Settings.LabelSizeCache"/> to avoid repeated

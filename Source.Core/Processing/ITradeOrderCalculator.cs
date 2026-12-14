@@ -54,7 +54,7 @@ namespace MGAutoSell.Processing
         /// <returns>A tuple containing the minimum and maximum counts across the rule's matched items.</returns>
         (int min, int max) CalculateRuleRange(
             TradeRuleAggregation aggregation,
-            IReadOnlyList<RuleRecord> groupedRecords,
+            IReadOnlyList<ICountEntry> groupedRecords,
             int totalCount);
     }
 }
