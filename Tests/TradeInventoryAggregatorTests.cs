@@ -111,5 +111,28 @@ namespace MGAutoSell.Tests
             Assert.AreEqual(0, aggregator.GetCount(defRule, def));
             Assert.AreEqual(0, aggregator.GetCount(rule, def));
         }
+
+        [TestMethod]
+        public void RuleScopedThingDefAggregation_IsolatesCountsPerRuleAndPreservesGroupedInitialCount()
+        {
+            var aggregator = new TradeInventoryAggregator();
+            var mealDef = TestHelper.CreateThingDef("MealSimple");
+            var humanMeatRule = new TradeRule { Aggregation = TradeRuleAggregation.ThingDef };
+            var allMealsRule = new TradeRule { Aggregation = TradeRuleAggregation.ThingDef };
+
+            Assert.IsFalse(aggregator.TryAddInitialCount(humanMeatRule, null, 5));
+            Assert.IsTrue(aggregator.TryAddInitialCount(humanMeatRule, mealDef, 0));
+            Assert.IsTrue(aggregator.TryAddInitialCount(allMealsRule, mealDef, 25));
+
+            // Subsequent TryAddInitialCount for the same (rule, def) does not overwrite existing count
+            Assert.IsFalse(aggregator.TryAddInitialCount(humanMeatRule, mealDef, 99));
+
+            Assert.AreEqual(0, aggregator.GetCount(humanMeatRule, mealDef));
+            Assert.AreEqual(25, aggregator.GetCount(allMealsRule, mealDef));
+
+            aggregator.AddCount(humanMeatRule, mealDef, 5);
+            Assert.AreEqual(5, aggregator.GetCount(humanMeatRule, mealDef));
+            Assert.AreEqual(25, aggregator.GetCount(allMealsRule, mealDef));
+        }
     }
 }

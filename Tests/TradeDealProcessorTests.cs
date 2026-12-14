@@ -1,9 +1,11 @@
 using System.Collections.Generic;
+using System.Runtime.CompilerServices;
 using MGAutoSell.Filter;
 using MGAutoSell.HarmonyPatches;
 using MGAutoSell.Processing;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using RimWorld;
+using TD_Find_Lib;
 using Verse;
 
 namespace MGAutoSell.Tests
@@ -343,6 +345,366 @@ namespace MGAutoSell.Tests
 
             Assert.AreEqual(1, sell.Count);
             Assert.AreEqual(("gold", -15), sell[0]);
+        }
+
+        [TestMethod]
+        public void ProcessRuleEntries_AttributeFilteredImportWithUnmatchedColonyStock_BuysMatchingItems()
+        {
+            var mealDef = TestHelper.CreateThingDef("MealSimple");
+            var riceMeal = TestHelper.CreateThing(mealDef, 20);
+            var humanMealTrader = TestHelper.CreateThing(mealDef, 6);
+
+            var tradeable = new Tradeable
+            {
+                thingsColony = [riceMeal],
+                thingsTrader = [humanMealTrader]
+            };
+
+            var allTradeables = new List<Tradeable> { tradeable };
+            var itemCache = new List<Tradeable> { tradeable };
+
+            var rule = new TradeRule
+            {
+                Enabled = true,
+                Mode = TradeMode.Import,
+                Import = 10,
+                Aggregation = TradeRuleAggregation.ThingDef,
+                search = TestHelper.CreateSearch("HumanMeals")
+            };
+
+            // Only trader's human-meat meal matches; colony's 20 rice meals do not match
+            var entries = TradeDealProcessor.CollectEntriesByScanningStacks(
+                allTradeables,
+                itemCache,
+                rule,
+                stackMatcher: stack => stack == humanMealTrader);
+
+            Assert.AreEqual(1, entries.Count);
+            Assert.AreEqual(0, entries[0].ColonyCount);
+            Assert.AreEqual(6, entries[0].TraderCount);
+
+            var aggregator = new TradeInventoryAggregator();
+            var sellDict = new Dictionary<Tradeable, int>();
+            var buyDict = new Dictionary<Tradeable, int>();
+            var pairings = new Dictionary<Tradeable, TradeRule>();
+
+            TradeDealProcessor.ProcessRuleEntries(
+                rule,
+                entries,
+                itemCache,
+                itemsOnMap: null,
+                doBuy: true,
+                aggregator,
+                TradeOrderCalculator.Instance,
+                sellDict,
+                buyDict,
+                pairings,
+                initializeRuleStockFromMatches: true);
+
+            Assert.AreEqual(6, buyDict[entries[0].Tradeable]);
+            Assert.AreSame(rule, pairings[entries[0].Tradeable]);
+            Assert.AreEqual(0, sellDict.Count);
+            Assert.AreEqual(6, aggregator.GetCount(rule, mealDef));
+        }
+
+        [TestMethod]
+        public void ProcessRuleEntries_AttributeFilteredMaintainAndExport_RespectsMatchedStockOnly()
+        {
+            var mealDef = TestHelper.CreateThingDef("MealSimple");
+            var riceMealColony = TestHelper.CreateThing(mealDef, 25);
+            var humanMealColony = TestHelper.CreateThing(mealDef, 2);
+            var humanMealTrader = TestHelper.CreateThing(mealDef, 8);
+
+            var mixedTradeable = new Tradeable
+            {
+                thingsColony = [riceMealColony, humanMealColony],
+                thingsTrader = [humanMealTrader]
+            };
+
+            var allTradeables = new List<Tradeable> { mixedTradeable };
+            var itemCache = new List<Tradeable> { mixedTradeable };
+
+            var maintainRule = new TradeRule
+            {
+                Enabled = true,
+                Mode = TradeMode.Maintain,
+                Import = 5,
+                Export = 10,
+                Aggregation = TradeRuleAggregation.ThingDef,
+                search = TestHelper.CreateSearch("HumanMeals")
+            };
+
+            var entries = TradeDealProcessor.CollectEntriesByScanningStacks(
+                allTradeables,
+                itemCache,
+                maintainRule,
+                stackMatcher: stack => stack == humanMealColony || stack == humanMealTrader);
+
+            var aggregator = new TradeInventoryAggregator();
+            var sellDict = new Dictionary<Tradeable, int>();
+            var buyDict = new Dictionary<Tradeable, int>();
+            var pairings = new Dictionary<Tradeable, TradeRule>();
+
+            TradeDealProcessor.ProcessRuleEntries(
+                maintainRule,
+                entries,
+                itemCache,
+                itemsOnMap: null,
+                doBuy: true,
+                aggregator,
+                TradeOrderCalculator.Instance,
+                sellDict,
+                buyDict,
+                pairings,
+                initializeRuleStockFromMatches: true);
+
+            // Matched colony stock is 2 (< Import 5, < Export 10): buys 3 and sells 0 despite 25 rice meals
+            Assert.AreEqual(0, sellDict.Count);
+            Assert.AreEqual(3, buyDict[entries[0].Tradeable]);
+            Assert.AreEqual(5, aggregator.GetCount(maintainRule, mealDef));
+        }
+
+        [TestMethod]
+        public void ProcessRuleEntries_ZeroQuantityOrderDoesNotClaimTradeableAndReturnsUntradedSplitToItemCache()
+        {
+            var mealDef = TestHelper.CreateThingDef("MealSimple");
+            var riceMealTrader = TestHelper.CreateThing(mealDef, 5);
+            var humanMealTrader = TestHelper.CreateThing(mealDef, 4);
+
+            var tradeable = new Tradeable
+            {
+                thingsColony = [],
+                thingsTrader = [riceMealTrader, humanMealTrader]
+            };
+
+            var allTradeables = new List<Tradeable> { tradeable };
+            var itemCache = new List<Tradeable> { tradeable };
+
+            // Rule 1 is Export-only for human-meat meals; colony has 0, trader has 4
+            var exportHumanRule = new TradeRule
+            {
+                Enabled = true,
+                Mode = TradeMode.Export,
+                Export = 0,
+                Aggregation = TradeRuleAggregation.ThingDef,
+                search = TestHelper.CreateSearch("ExportHumanMeals")
+            };
+
+            // Rule 2 wants to import all meals
+            var importAllMealsRule = new TradeRule
+            {
+                Enabled = true,
+                Mode = TradeMode.Import,
+                Import = 10,
+                Aggregation = TradeRuleAggregation.ThingDef,
+                search = TestHelper.CreateSearch("ImportAllMeals")
+            };
+
+            var aggregator = new TradeInventoryAggregator();
+            var sellDict = new Dictionary<Tradeable, int>();
+            var buyDict = new Dictionary<Tradeable, int>();
+            var pairings = new Dictionary<Tradeable, TradeRule>();
+
+            var rule1Entries = TradeDealProcessor.CollectEntriesByScanningStacks(
+                allTradeables,
+                itemCache,
+                exportHumanRule,
+                stackMatcher: stack => stack == humanMealTrader);
+
+            TradeDealProcessor.ProcessRuleEntries(
+                exportHumanRule,
+                rule1Entries,
+                itemCache,
+                itemsOnMap: null,
+                doBuy: true,
+                aggregator,
+                TradeOrderCalculator.Instance,
+                sellDict,
+                buyDict,
+                pairings,
+                initializeRuleStockFromMatches: true);
+
+            // Rule 1 did not sell or buy the split tradeable -> label cleared and split tradeable returned to itemCache
+            var splitHumanTradeable = rule1Entries[0].Tradeable;
+            Assert.AreEqual(0, sellDict.Count);
+            Assert.IsFalse(AddRuleLabelsToTradeUI.ExtraLabels.ContainsKey(splitHumanTradeable));
+            Assert.IsTrue(itemCache.Contains(splitHumanTradeable));
+
+            // Rule 2 can now match and buy both the rice meals and the untraded human-meat meals
+            var rule2Entries = TradeDealProcessor.CollectEntriesByScanningStacks(
+                allTradeables,
+                itemCache,
+                importAllMealsRule,
+                stackMatcher: static _ => true);
+
+            TradeDealProcessor.ProcessRuleEntries(
+                importAllMealsRule,
+                rule2Entries,
+                itemCache,
+                itemsOnMap: null,
+                doBuy: true,
+                aggregator,
+                TradeOrderCalculator.Instance,
+                sellDict,
+                buyDict,
+                pairings,
+                initializeRuleStockFromMatches: true);
+
+            Assert.AreEqual(5, buyDict[tradeable]);
+            Assert.AreEqual(4, buyDict[splitHumanTradeable]);
+        }
+
+        [TestMethod]
+        public void ProcessRuleEntries_GroupedSessionWithAttributeFilter_DoesNotDoubleCountInitialOrMapStock()
+        {
+            var mealDef = TestHelper.CreateThingDef("MealSimple");
+            var humanMealColony = TestHelper.CreateThing(mealDef, 2);
+            var humanMealMap = TestHelper.CreateThing(mealDef, 1);
+            var ship1TraderMeal = TestHelper.CreateThing(mealDef, 4);
+            var ship2TraderMeal = TestHelper.CreateThing(mealDef, 5);
+
+            var rule = new TradeRule
+            {
+                Enabled = true,
+                Mode = TradeMode.Import,
+                Import = 10,
+                Aggregation = TradeRuleAggregation.ThingDef,
+                search = TestHelper.CreateSearch("HumanMeals")
+            };
+
+            var aggregator = new TradeInventoryAggregator();
+            aggregator.StartGroupedSession();
+            var sellDict = new Dictionary<Tradeable, int>();
+            var buyDict = new Dictionary<Tradeable, int>();
+            var pairings = new Dictionary<Tradeable, TradeRule>();
+
+            // Ship 1: colony has 2 + 1 on map = 3, buys 4 -> stock becomes 7
+            var ship1Tradeable = new Tradeable
+            {
+                thingsColony = [humanMealColony],
+                thingsTrader = [ship1TraderMeal]
+            };
+            TradeDealProcessor.ProcessRuleEntries(
+                rule,
+                [new TradeEntry(ship1Tradeable, mealDef, 2, 4)],
+                [ship1Tradeable],
+                itemsOnMap: [humanMealMap],
+                doBuy: true,
+                aggregator,
+                TradeOrderCalculator.Instance,
+                sellDict,
+                buyDict,
+                pairings,
+                mapItemMatcher: (_, m) => m == humanMealMap,
+                initializeRuleStockFromMatches: true);
+
+            Assert.AreEqual(4, buyDict[ship1Tradeable]);
+            Assert.AreEqual(7, aggregator.GetCount(rule, mealDef));
+
+            // Ship 2: initial colony (2) and map (1) must not be re-added; needs 10 - 7 = 3 more
+            var ship2Tradeable = new Tradeable
+            {
+                thingsColony = [humanMealColony],
+                thingsTrader = [ship2TraderMeal]
+            };
+            TradeDealProcessor.ProcessRuleEntries(
+                rule,
+                [new TradeEntry(ship2Tradeable, mealDef, 2, 5)],
+                [ship2Tradeable],
+                itemsOnMap: [humanMealMap],
+                doBuy: true,
+                aggregator,
+                TradeOrderCalculator.Instance,
+                sellDict,
+                buyDict,
+                pairings,
+                mapItemMatcher: (_, m) => m == humanMealMap,
+                initializeRuleStockFromMatches: true);
+
+            Assert.AreEqual(3, buyDict[ship2Tradeable]);
+            Assert.AreEqual(10, aggregator.GetCount(rule, mealDef));
+            aggregator.EndGroupedSession();
+        }
+
+        [TestMethod]
+        public void CollectEntriesAndProcessRuleEntries_WithCompIngredientsFoodIngredientFilter_TradesOnlyMatchingMeals()
+        {
+            var mealDef = TestHelper.CreateThingDef("MealSimple");
+            var humanMeatDef = TestHelper.CreateThingDef("Meat_Human");
+            var riceDef = TestHelper.CreateThingDef("RawRice");
+
+            ThingWithComps CreateMealWithIngredient(ThingDef ingredientDef, int count)
+            {
+                var meal = (ThingWithComps)RuntimeHelpers.GetUninitializedObject(typeof(ThingWithComps));
+                meal.def = mealDef;
+                meal.stackCount = count;
+                var comp = new CompIngredients
+                {
+                    parent = meal,
+                    ingredients = [ingredientDef]
+                };
+                typeof(ThingWithComps)
+                    .GetField("comps", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)
+                    ?.SetValue(meal, new List<ThingComp> { comp });
+                return meal;
+            }
+
+            var colonyRiceMeal = CreateMealWithIngredient(riceDef, 15);
+            var colonyHumanMeal = CreateMealWithIngredient(humanMeatDef, 4);
+            var traderRiceMeal = CreateMealWithIngredient(riceDef, 8);
+            var traderHumanMeal = CreateMealWithIngredient(humanMeatDef, 5);
+
+            var colonyAndTraderTradeable = new Tradeable
+            {
+                thingsColony = [colonyRiceMeal, colonyHumanMeal],
+                thingsTrader = [traderRiceMeal, traderHumanMeal]
+            };
+
+            var allTradeables = new List<Tradeable> { colonyAndTraderTradeable };
+            var itemCache = new List<Tradeable> { colonyAndTraderTradeable };
+
+            // Import up to 7 human-meat meals (colony has 4 human-meat meals + 15 rice meals -> should buy 3)
+            var importHumanMealsRule = new TradeRule
+            {
+                Enabled = true,
+                Mode = TradeMode.Import,
+                Import = 7,
+                Aggregation = TradeRuleAggregation.ThingDef,
+                search = TestHelper.CreateSearch("HumanMeals")
+            };
+
+            var entries = TradeDealProcessor.CollectEntriesByScanningStacks(
+                allTradeables,
+                itemCache,
+                importHumanMealsRule,
+                stackMatcher: stack => ThingQueryFoodIngredient.MatchesIngredient(stack, humanMeatDef));
+
+            Assert.AreEqual(1, entries.Count);
+            Assert.AreEqual(4, entries[0].ColonyCount);
+            Assert.AreEqual(5, entries[0].TraderCount);
+
+            var aggregator = new TradeInventoryAggregator();
+            var sellDict = new Dictionary<Tradeable, int>();
+            var buyDict = new Dictionary<Tradeable, int>();
+            var pairings = new Dictionary<Tradeable, TradeRule>();
+
+            TradeDealProcessor.ProcessRuleEntries(
+                importHumanMealsRule,
+                entries,
+                itemCache,
+                itemsOnMap: null,
+                doBuy: true,
+                aggregator,
+                TradeOrderCalculator.Instance,
+                sellDict,
+                buyDict,
+                pairings,
+                initializeRuleStockFromMatches: true);
+
+            Assert.AreEqual(3, buyDict[entries[0].Tradeable]);
+            Assert.AreEqual(0, sellDict.Count);
+            CollectionAssert.AreEqual(new List<Thing> { colonyRiceMeal }, colonyAndTraderTradeable.thingsColony);
+            CollectionAssert.AreEqual(new List<Thing> { traderRiceMeal }, colonyAndTraderTradeable.thingsTrader);
         }
     }
 }

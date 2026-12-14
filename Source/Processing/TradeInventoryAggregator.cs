@@ -19,7 +19,9 @@ namespace MGAutoSell.Processing
     /// </example>
     public sealed class TradeInventoryAggregator : ITradeInventoryAggregator
     {
+        private readonly object _syncRoot = new();
         private readonly Dictionary<ThingDef, int> _thingDefAggregations = new();
+        private readonly Dictionary<(TradeRule Rule, ThingDef Def), int> _ruleThingDefAggregations = new();
         private readonly Dictionary<TradeRule, int> _tradeRuleAggregations = new();
 
         /// <inheritdoc />
@@ -28,42 +30,60 @@ namespace MGAutoSell.Processing
         /// <inheritdoc />
         public bool StartGroupedSession()
         {
-            if (IsGroupedSessionActive)
+            lock (_syncRoot)
             {
-                return false;
-            }
+                if (IsGroupedSessionActive)
+                {
+                    return false;
+                }
 
-            Clear();
-            IsGroupedSessionActive = true;
-            return true;
+                ClearInternal();
+                IsGroupedSessionActive = true;
+                return true;
+            }
         }
 
         /// <inheritdoc />
         public bool EndGroupedSession()
         {
-            if (!IsGroupedSessionActive)
+            lock (_syncRoot)
             {
-                return false;
-            }
+                if (!IsGroupedSessionActive)
+                {
+                    return false;
+                }
 
-            Clear();
-            IsGroupedSessionActive = false;
-            return true;
+                ClearInternal();
+                IsGroupedSessionActive = false;
+                return true;
+            }
         }
 
         /// <inheritdoc />
         public void ClearIfNotGrouped()
         {
-            if (!IsGroupedSessionActive)
+            lock (_syncRoot)
             {
-                Clear();
+                if (!IsGroupedSessionActive)
+                {
+                    ClearInternal();
+                }
             }
         }
 
         /// <inheritdoc />
         public void Clear()
         {
+            lock (_syncRoot)
+            {
+                ClearInternal();
+            }
+        }
+
+        private void ClearInternal()
+        {
             _thingDefAggregations.Clear();
+            _ruleThingDefAggregations.Clear();
             _tradeRuleAggregations.Clear();
         }
 
@@ -78,7 +98,33 @@ namespace MGAutoSell.Processing
                 return false;
             }
 
-            return _thingDefAggregations.TryAdd(def, count);
+            lock (_syncRoot)
+            {
+                return _thingDefAggregations.TryAdd(def, count);
+            }
+        }
+
+        /// <inheritdoc />
+        /// <remarks>
+        /// Time Complexity: O(1) average. Space Complexity: O(1).
+        /// </remarks>
+        /// <exception cref="ArgumentOutOfRangeException">Thrown when <see cref="TradeRule.Aggregation"/> has an unknown value.</exception>
+        public bool TryAddInitialCount(TradeRule rule, ThingDef def, int count)
+        {
+            if (rule == null)
+            {
+                return TryAddInitialCount(def, count);
+            }
+
+            lock (_syncRoot)
+            {
+                return rule.Aggregation switch
+                {
+                    TradeRuleAggregation.ThingDef => def != null && _ruleThingDefAggregations.TryAdd((rule, def), count),
+                    TradeRuleAggregation.Rule => _tradeRuleAggregations.TryAdd(rule, count),
+                    _ => throw new ArgumentOutOfRangeException(nameof(rule), rule.Aggregation, "Unsupported trade rule aggregation mode.")
+                };
+            }
         }
 
         /// <inheritdoc />
@@ -94,12 +140,19 @@ namespace MGAutoSell.Processing
                 throw new ArgumentNullException(nameof(rule));
             }
 
-            return rule.Aggregation switch
+            lock (_syncRoot)
             {
-                TradeRuleAggregation.ThingDef => def != null ? _thingDefAggregations.GetValueOrDefault(def, 0) : 0,
-                TradeRuleAggregation.Rule => _tradeRuleAggregations.GetValueOrDefault(rule, 0),
-                _ => throw new ArgumentOutOfRangeException(nameof(rule), rule.Aggregation, "Unsupported trade rule aggregation mode.")
-            };
+                return rule.Aggregation switch
+                {
+                    TradeRuleAggregation.ThingDef => def == null
+                        ? 0
+                        : (_ruleThingDefAggregations.TryGetValue((rule, def), out int ruleDefCount)
+                            ? ruleDefCount
+                            : _thingDefAggregations.GetValueOrDefault(def, 0)),
+                    TradeRuleAggregation.Rule => _tradeRuleAggregations.GetValueOrDefault(rule, 0),
+                    _ => throw new ArgumentOutOfRangeException(nameof(rule), rule.Aggregation, "Unsupported trade rule aggregation mode.")
+                };
+            }
         }
 
         /// <inheritdoc />
@@ -110,34 +163,56 @@ namespace MGAutoSell.Processing
         public void AddCount(TradeRule rule, ThingDef def, int amount)
         {
             var aggregation = rule?.Aggregation ?? TradeRuleAggregation.ThingDef;
-            switch (aggregation)
+            lock (_syncRoot)
             {
-                case TradeRuleAggregation.ThingDef:
-                    if (def == null)
-                    {
-                        return;
-                    }
+                switch (aggregation)
+                {
+                    case TradeRuleAggregation.ThingDef:
+                        if (def == null)
+                        {
+                            return;
+                        }
 
-                    if (!_thingDefAggregations.TryAdd(def, amount))
-                    {
-                        _thingDefAggregations[def] += amount;
-                    }
-                    break;
+                        if (rule != null)
+                        {
+                            var key = (rule, def);
+                            if (_ruleThingDefAggregations.TryGetValue(key, out int existingRuleCount))
+                            {
+                                _ruleThingDefAggregations[key] = existingRuleCount + amount;
+                                return;
+                            }
 
-                case TradeRuleAggregation.Rule:
-                    if (rule == null)
-                    {
-                        return;
-                    }
+                            if (_thingDefAggregations.TryGetValue(def, out int existingDefCount))
+                            {
+                                _thingDefAggregations[def] = existingDefCount + amount;
+                                return;
+                            }
 
-                    if (!_tradeRuleAggregations.TryAdd(rule, amount))
-                    {
-                        _tradeRuleAggregations[rule] += amount;
-                    }
-                    break;
+                            _ruleThingDefAggregations[key] = amount;
+                        }
+                        else if (!_thingDefAggregations.TryAdd(def, amount))
+                        {
+                            _thingDefAggregations[def] += amount;
+                        }
 
-                default:
-                    throw new ArgumentOutOfRangeException(nameof(rule), aggregation, "Unsupported trade rule aggregation mode.");
+                        break;
+
+                    case TradeRuleAggregation.Rule:
+                        if (rule == null)
+                        {
+                            return;
+                        }
+
+                        if (!_tradeRuleAggregations.TryAdd(rule, amount))
+                        {
+                            _tradeRuleAggregations[rule] += amount;
+                        }
+
+                        break;
+
+                    default:
+                        throw new ArgumentOutOfRangeException(nameof(rule), aggregation, "Unsupported trade rule aggregation mode.");
+                }
             }
         }
     }

@@ -245,9 +245,9 @@ namespace MGAutoSell
             }
 
             InventoryAggregator.ClearIfNotGrouped();
+            AddRuleLabelsToTradeUI.ExtraLabels.Clear();
 
             var itemCache = new List<Tradeable>(tradeables.Count);
-            var initialCountsByDef = new Dictionary<ThingDef, int>();
             var colonyTradeableThings = new HashSet<Thing>();
 
             for (int i = 0; i < tradeables.Count; i++)
@@ -267,15 +267,6 @@ namespace MGAutoSell
                 }
 
                 itemCache.Add(tradeable);
-                int heldByColony = tradeable.CountHeldBy(Transactor.Colony);
-                if (initialCountsByDef.TryGetValue(tradeable.ThingDef, out int existing))
-                {
-                    initialCountsByDef[tradeable.ThingDef] = existing + heldByColony;
-                }
-                else
-                {
-                    initialCountsByDef[tradeable.ThingDef] = heldByColony;
-                }
             }
 
             if (itemCache.Count == 0)
@@ -283,13 +274,9 @@ namespace MGAutoSell
                 return;
             }
 
-            foreach (var (def, count) in initialCountsByDef)
-            {
-                InventoryAggregator.TryAddInitialCount(def, count);
-            }
-
             // Don't buy more medicine if there's literally heaps in the Hospital already...
             // Filter in O(N) using colonyTradeableThings HashSet instead of O(N * T) List.Remove.
+            var junkDesignations = BuildJunkSetForMap(map);
             var allMapThings = map.listerThings.AllThings;
             var itemsOnMap = new List<Thing>();
             var playerFaction = Faction.OfPlayer;
@@ -299,7 +286,9 @@ namespace MGAutoSell
             for (int i = 0; i < allMapThings.Count; i++)
             {
                 var thing = allMapThings[i];
-                if (thing == null || colonyTradeableThings.Contains(thing))
+                if (thing == null ||
+                    colonyTradeableThings.Contains(thing) ||
+                    CacheUtility.IsDesignatedJunk(thing, junkDesignations))
                 {
                     continue;
                 }
@@ -314,32 +303,6 @@ namespace MGAutoSell
 
             var sellDictionary = new Dictionary<Tradeable, int>();
             var buyDictionary = new Dictionary<Tradeable, int>();
-            var junkDesignations = BuildJunkSetForMap(map);
-
-            for (int i = 0; i < tradeables.Count; i++)
-            {
-                var tradeable = tradeables[i];
-                if (tradeable.thingsColony == null || tradeable.thingsColony.Count == 0)
-                {
-                    continue;
-                }
-
-                int junkTotal = 0;
-                for (int c = 0; c < tradeable.thingsColony.Count; c++)
-                {
-                    var colonyThing = tradeable.thingsColony[c];
-                    if (CacheUtility.IsDesignatedJunk(colonyThing, junkDesignations))
-                    {
-                        junkTotal += colonyThing.stackCount;
-                    }
-                }
-
-                if (junkTotal > 0)
-                {
-                    InventoryAggregator.AddCount(null, tradeable.ThingDef, -junkTotal);
-                    sellDictionary[tradeable] = junkTotal;
-                }
-            }
 
             itemCache.RemoveAll(static x =>
                 (x.thingsColony == null || x.thingsColony.Count == 0) &&
@@ -356,8 +319,18 @@ namespace MGAutoSell
                 }
 
                 var items = scanEveryStack
-                    ? CollectEntriesByScanningStacks(deal.AllTradeables, itemCache, rule)
-                    : CollectEntriesByFirstItem(itemCache, rule);
+                    ? CollectEntriesByScanningStacks(
+                        deal.AllTradeables,
+                        itemCache,
+                        rule,
+                        stack => stack != null &&
+                                 !CacheUtility.IsDesignatedJunk(stack, junkDesignations) &&
+                                 rule.search.AppliesTo(stack, stack.Map ?? stack.MapHeld))
+                    : CollectEntriesByFirstItem(
+                        itemCache,
+                        rule,
+                        junkDesignations,
+                        thing => thing != null && rule.search.AppliesTo(thing, thing.Map ?? thing.MapHeld));
 
                 ProcessRuleEntries(
                     rule,
@@ -370,10 +343,43 @@ namespace MGAutoSell
                     sellDictionary,
                     buyDictionary,
                     pairings,
-                    mapItemMatcher: static (r, m) => r.search.AppliesTo(m, m.Map),
+                    mapItemMatcher: static (r, m) => r.search.AppliesTo(m, m.Map ?? m.MapHeld),
                     tradeContextMatcher: (r, entry, action) =>
                         r.search.TradeQueries.Length == 0 ||
-                        r.search.AppliesTo(new TradeContext(deal, entry.Tradeable, action)));
+                        r.search.AppliesTo(new TradeContext(deal, entry.Tradeable, action)),
+                    initializeRuleStockFromMatches: true);
+            }
+
+            // Add junk-designated stacks after rule splitting so Tradeable.GetHashCode() never changes while keyed in sellDictionary.
+            for (int i = 0; i < tradeables.Count; i++)
+            {
+                var tradeable = tradeables[i];
+                if (!tradeable.TraderWillTrade ||
+                    tradeable.ThingDef == null ||
+                    tradeable.thingsColony == null ||
+                    tradeable.thingsColony.Count == 0)
+                {
+                    continue;
+                }
+
+                int junkTotal = 0;
+                for (int c = 0; c < tradeable.thingsColony.Count; c++)
+                {
+                    var colonyThing = tradeable.thingsColony[c];
+                    if (CacheUtility.IsDesignatedJunk(colonyThing, junkDesignations))
+                    {
+                        junkTotal += colonyThing.stackCount;
+                    }
+                }
+
+                if (junkTotal > 0)
+                {
+                    if (!sellDictionary.TryAdd(tradeable, junkTotal))
+                    {
+                        int maxColony = tradeable.CountHeldBy(Transactor.Colony);
+                        sellDictionary[tradeable] = Math.Min(maxColony, sellDictionary[tradeable] + junkTotal);
+                    }
+                }
             }
 
             foreach (var (tradeable, toSell) in sellDictionary)
@@ -461,17 +467,22 @@ namespace MGAutoSell
             Dictionary<Tradeable, int> buyDictionary,
             Dictionary<Tradeable, TradeRule> pairings,
             Func<TradeRule, Thing, bool> mapItemMatcher = null,
-            Func<TradeRule, TradeEntry, TradeAction, bool> tradeContextMatcher = null)
+            Func<TradeRule, TradeEntry, TradeAction, bool> tradeContextMatcher = null,
+            bool initializeRuleStockFromMatches = false)
         {
             if (rule == null || items == null)
             {
                 return;
             }
 
-            mapItemMatcher ??= static (r, m) => r.search != null && r.search.AppliesTo(m, m.Map);
+            mapItemMatcher ??= static (r, m) => r.search != null && r.search.AppliesTo(m, m.Map ?? m.MapHeld);
             tradeContextMatcher ??= static (_, _, _) => true;
 
-            if (rule.Aggregation == TradeRuleAggregation.Rule)
+            if (initializeRuleStockFromMatches)
+            {
+                InitializeRuleStock(rule, items, itemsOnMap, aggregator, mapItemMatcher);
+            }
+            else if (rule.Aggregation == TradeRuleAggregation.Rule)
             {
                 for (int i = 0; i < items.Count; i++)
                 {
@@ -494,15 +505,17 @@ namespace MGAutoSell
                     if (currentStock > rule.Export && tradeContextMatcher(rule, entry, TradeAction.PlayerSells))
                     {
                         int sellQty = calculator.CalculateSellQuantity(currentStock, rule.Export, entry.ColonyCount);
-                        aggregator.AddCount(rule, entry.ThingDef, -sellQty);
-                        sellOrders.Add((entry.Tradeable, sellQty));
-                        claimedTradeables.Add(entry.Tradeable);
-                        pairings?.TryAdd(entry.Tradeable, rule);
+                        if (sellQty > 0)
+                        {
+                            aggregator.AddCount(rule, entry.ThingDef, -sellQty);
+                            sellOrders.Add((entry.Tradeable, sellQty));
+                            claimedTradeables.Add(entry.Tradeable);
+                            pairings?.TryAdd(entry.Tradeable, rule);
+                            continue;
+                        }
                     }
-                    else
-                    {
-                        items[writeIdx++] = entry;
-                    }
+
+                    items[writeIdx++] = entry;
                 }
 
                 if (writeIdx < items.Count)
@@ -525,8 +538,8 @@ namespace MGAutoSell
                 }
             }
 
-            // Single-pass stock addition for extra items on the map (no GroupBy allocation needed).
-            if (itemsOnMap != null)
+            // Single-pass stock addition for extra items on the map (when not already included in rule stock initialization).
+            if (!initializeRuleStockFromMatches && itemsOnMap != null)
             {
                 for (int i = 0; i < itemsOnMap.Count; i++)
                 {
@@ -550,9 +563,13 @@ namespace MGAutoSell
                     if (currentStock < rule.Import && tradeContextMatcher(rule, entry, TradeAction.PlayerBuys))
                     {
                         int buyQty = calculator.CalculateBuyQuantity(currentStock, rule.Import, entry.TraderCount);
-                        aggregator.AddCount(rule, entry.ThingDef, buyQty);
-                        buyOrders.Add((entry.Tradeable, buyQty));
-                        claimedTradeables.Add(entry.Tradeable);
+                        if (buyQty > 0)
+                        {
+                            aggregator.AddCount(rule, entry.ThingDef, buyQty);
+                            buyOrders.Add((entry.Tradeable, buyQty));
+                            claimedTradeables.Add(entry.Tradeable);
+                            pairings?.TryAdd(entry.Tradeable, rule);
+                        }
                     }
                 }
 
@@ -571,7 +588,8 @@ namespace MGAutoSell
                 }
             }
 
-            // Remove rule labels from entries that resulted in neither a sell nor a buy order.
+            // Remove rule labels from entries that resulted in neither a sell nor a buy order,
+            // and return any untraded split tradeables to itemCache for subsequent rules.
             for (int i = 0; i < items.Count; i++)
             {
                 var candidate = items[i].Tradeable;
@@ -603,7 +621,86 @@ namespace MGAutoSell
                 if (!inBuy)
                 {
                     AddRuleLabelsToTradeUI.ExtraLabels.Remove(candidate);
+                    if (itemCache != null && !itemCache.Contains(candidate))
+                    {
+                        itemCache.Add(candidate);
+                    }
                 }
+            }
+        }
+
+        private static void InitializeRuleStock(
+            TradeRule rule,
+            IReadOnlyList<TradeEntry> items,
+            IReadOnlyList<Thing> itemsOnMap,
+            ITradeInventoryAggregator aggregator,
+            Func<TradeRule, Thing, bool> mapItemMatcher)
+        {
+            if (rule.Aggregation == TradeRuleAggregation.Rule)
+            {
+                int totalCount = 0;
+                for (int i = 0; i < items.Count; i++)
+                {
+                    totalCount += items[i].ColonyCount;
+                }
+
+                if (itemsOnMap != null)
+                {
+                    for (int i = 0; i < itemsOnMap.Count; i++)
+                    {
+                        var mapItem = itemsOnMap[i];
+                        if (mapItem != null && mapItemMatcher(rule, mapItem))
+                        {
+                            totalCount += mapItem.stackCount;
+                        }
+                    }
+                }
+
+                aggregator.TryAddInitialCount(rule, null, totalCount);
+                return;
+            }
+
+            var initialByDef = new Dictionary<ThingDef, int>();
+            for (int i = 0; i < items.Count; i++)
+            {
+                var entry = items[i];
+                if (entry.ThingDef == null)
+                {
+                    continue;
+                }
+
+                if (initialByDef.TryGetValue(entry.ThingDef, out int existing))
+                {
+                    initialByDef[entry.ThingDef] = existing + entry.ColonyCount;
+                }
+                else
+                {
+                    initialByDef[entry.ThingDef] = entry.ColonyCount;
+                }
+            }
+
+            if (itemsOnMap != null)
+            {
+                for (int i = 0; i < itemsOnMap.Count; i++)
+                {
+                    var mapItem = itemsOnMap[i];
+                    if (mapItem?.def != null && mapItemMatcher(rule, mapItem))
+                    {
+                        if (initialByDef.TryGetValue(mapItem.def, out int existing))
+                        {
+                            initialByDef[mapItem.def] = existing + mapItem.stackCount;
+                        }
+                        else
+                        {
+                            initialByDef[mapItem.def] = mapItem.stackCount;
+                        }
+                    }
+                }
+            }
+
+            foreach (var (def, count) in initialByDef)
+            {
+                aggregator.TryAddInitialCount(rule, def, count);
             }
         }
 
@@ -641,7 +738,7 @@ namespace MGAutoSell
                 return items;
             }
 
-            stackMatcher ??= stack => rule.search.AppliesTo(stack, stack.Map);
+            stackMatcher ??= stack => stack != null && rule.search.AppliesTo(stack, stack.Map ?? stack.MapHeld);
             string ruleTag = null;
             string ruleName = rule.search?.name ?? string.Empty;
 
@@ -681,11 +778,11 @@ namespace MGAutoSell
                 // Split Tradeable into matched and unmatched portions
                 else
                 {
-                    var claimedTradeable = new Tradeable
-                    {
-                        thingsColony = matchedColonyStacks ?? [],
-                        thingsTrader = matchedTraderStacks ?? []
-                    };
+                    var claimedTradeable = tradeable is Tradeable_Pawn
+                        ? new Tradeable_Pawn()
+                        : new Tradeable();
+                    claimedTradeable.thingsColony = matchedColonyStacks ?? [];
+                    claimedTradeable.thingsTrader = matchedTraderStacks ?? [];
 
                     tradeable.thingsColony = unmatchedColonyStacks ?? [];
                     tradeable.thingsTrader = unmatchedTraderStacks ?? [];
@@ -732,10 +829,28 @@ namespace MGAutoSell
                     tradeable.AnyThingNotJunk(out var thing, junkSet) &&
                     itemMatcher(thing))
                 {
+                    int colonyCount = tradeable.CountHeldBy(Transactor.Colony);
+                    if (junkSet != null && tradeable.thingsColony != null)
+                    {
+                        for (int c = 0; c < tradeable.thingsColony.Count; c++)
+                        {
+                            var colonyThing = tradeable.thingsColony[c];
+                            if (CacheUtility.IsDesignatedJunk(colonyThing, junkSet))
+                            {
+                                colonyCount -= colonyThing.stackCount;
+                            }
+                        }
+
+                        if (colonyCount < 0)
+                        {
+                            colonyCount = 0;
+                        }
+                    }
+
                     items.Add(new TradeEntry(
                         tradeable,
                         tradeable.ThingDef,
-                        tradeable.CountHeldBy(Transactor.Colony),
+                        colonyCount,
                         tradeable.CountHeldBy(Transactor.Trader)));
                 }
             }
@@ -807,6 +922,10 @@ namespace MGAutoSell
             TradeSession.SetupWith(trader, socialPawn, false);
             var deal = TradeSession.deal;
             DoTradeDeal(deal);
+            if (AddRuleLabelsToTradeUI.TradeWindow == null)
+            {
+                AddRuleLabelsToTradeUI.ExtraLabels.Clear();
+            }
 
             if (recordTrader && comp != null)
             {

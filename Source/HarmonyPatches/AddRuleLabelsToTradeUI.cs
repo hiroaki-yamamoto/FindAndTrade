@@ -25,6 +25,7 @@ namespace MGAutoSell.HarmonyPatches
         /// </summary>
         [HarmonyPatch(typeof(Dialog_Trade), nameof(Dialog_Trade.PostOpen))]
         [HarmonyPostfix]
+        [HarmonyPriority(Priority.First)]
         public static void Init(Dialog_Trade __instance)
         {
             TradeWindow = __instance;

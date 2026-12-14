@@ -50,6 +50,16 @@ namespace MGAutoSell.Processing
         bool TryAddInitialCount(ThingDef def, int count);
 
         /// <summary>
+        /// Registers the initial colony stock count scoped to <paramref name="rule"/> and <paramref name="def"/>
+        /// according to <see cref="TradeRule.Aggregation"/> if it has not already been recorded in the current session.
+        /// </summary>
+        /// <param name="rule">The trade rule being evaluated, or <c>null</c> to use global <see cref="ThingDef"/> tracking.</param>
+        /// <param name="def">The item definition to register (ignored when <see cref="TradeRule.Aggregation"/> is <see cref="TradeRuleAggregation.Rule"/>).</param>
+        /// <param name="count">The initial matched quantity held by the colony.</param>
+        /// <returns><c>true</c> if the count was recorded; <c>false</c> if an entry already existed.</returns>
+        bool TryAddInitialCount(TradeRule rule, ThingDef def, int count);
+
+        /// <summary>
         /// Retrieves the currently tracked stock quantity for the given <paramref name="rule"/> and <paramref name="def"/>
         /// based on the rule's <see cref="TradeRule.Aggregation"/> mode.
         /// </summary>

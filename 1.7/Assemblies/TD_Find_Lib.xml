@@ -1,0 +1,1296 @@
+<?xml version="1.0"?>
+<doc>
+    <assembly>
+        <name>TD_Find_Lib</name>
+    </assembly>
+    <members>
+        <member name="T:TD_Find_Lib.ISearchStorageParent">
+            <summary>
+            Represents an entity that owns and organizes <see cref="T:TD_Find_Lib.SearchGroup"/> children.
+            </summary>
+        </member>
+        <member name="M:TD_Find_Lib.ISearchStorageParent.NotifyChanged">
+            <summary>Notifies the parent that contents have changed.</summary>
+        </member>
+        <member name="P:TD_Find_Lib.ISearchStorageParent.Children">
+            <summary>Gets the list of child search groups.</summary>
+        </member>
+        <member name="M:TD_Find_Lib.ISearchStorageParent.Add(TD_Find_Lib.SearchGroup,System.Boolean)">
+            <summary>Adds a search group to this parent.</summary>
+            <param name="group">The search group to add.</param>
+            <param name="refresh">Whether to trigger UI refresh.</param>
+        </member>
+        <member name="M:TD_Find_Lib.ISearchStorageParent.ReorderGroup(System.Int32,System.Int32)">
+            <summary>Reorders a search group from one index to another.</summary>
+            <param name="from">Origin index.</param>
+            <param name="to">Destination index.</param>
+        </member>
+        <member name="T:TD_Find_Lib.SearchGroup">
+            <summary>
+            Represents a named collection of <see cref="T:TD_Find_Lib.QuerySearch"/> instances belonging to an <see cref="T:TD_Find_Lib.ISearchStorageParent"/>.
+            </summary>
+        </member>
+        <member name="F:TD_Find_Lib.SearchGroup.name">
+            <summary>The name of this search group.</summary>
+        </member>
+        <member name="F:TD_Find_Lib.SearchGroup.parent">
+            <summary>The parent storage owner of this group.</summary>
+        </member>
+        <member name="M:TD_Find_Lib.SearchGroup.#ctor(System.String,TD_Find_Lib.ISearchStorageParent)">
+            <summary>
+            Initializes a new instance of the <see cref="T:TD_Find_Lib.SearchGroup"/> class.
+            </summary>
+            <param name="name">The group name.</param>
+            <param name="parent">The owning parent storage.</param>
+        </member>
+        <member name="M:TD_Find_Lib.SearchGroup.Clone(TD_Find_Lib.QuerySearch.CloneArgs,System.String,TD_Find_Lib.ISearchStorageParent)">
+            <summary>
+            Creates a deep clone of this search group.
+            </summary>
+            <param name="cloneArgs">Arguments specifying how searches within the group are cloned.</param>
+            <param name="newName">Optional replacement name for the clone.</param>
+            <param name="newParent">Optional new parent for the clone.</param>
+            <returns>A new <see cref="T:TD_Find_Lib.SearchGroup"/> instance.</returns>
+        </member>
+        <member name="M:TD_Find_Lib.SearchGroup.Replace(TD_Find_Lib.QuerySearch,System.Int32)">
+            <inheritdoc />
+        </member>
+        <member name="M:TD_Find_Lib.SearchGroup.Copy(TD_Find_Lib.QuerySearch,System.Int32)">
+            <inheritdoc />
+        </member>
+        <member name="M:TD_Find_Lib.SearchGroup.DoAdd(TD_Find_Lib.QuerySearch)">
+            <inheritdoc />
+        </member>
+        <member name="M:TD_Find_Lib.SearchGroup.ExposeData">
+            <inheritdoc />
+        </member>
+        <member name="T:TD_Find_Lib.SearchGroupBase`1">
+            <summary>
+            Generic base class for a serializable list of search items.
+            </summary>
+            <typeparam name="T">The type of item in this group, implementing <see cref="T:TD_Find_Lib.IQuerySearch"/>.</typeparam>
+        </member>
+        <member name="P:TD_Find_Lib.SearchGroupBase`1.ConfirmationService">
+            <summary>
+            Service responsible for confirming overwrite or copy when adding duplicate searches.
+            Injected via Dependency Inversion Principle (DIP).
+            </summary>
+        </member>
+        <member name="M:TD_Find_Lib.SearchGroupBase`1.Replace(`0,System.Int32)">
+            <summary>
+            Replaces an item at the specified index.
+            </summary>
+            <param name="newSearch">The replacement item.</param>
+            <param name="i">The index to replace.</param>
+        </member>
+        <member name="M:TD_Find_Lib.SearchGroupBase`1.Copy(`0,System.Int32)">
+            <summary>
+            Inserts a copy of the item with a copy suffix at the specified index.
+            </summary>
+            <param name="newSearch">The item to copy.</param>
+            <param name="i">The reference index.</param>
+        </member>
+        <member name="M:TD_Find_Lib.SearchGroupBase`1.DoAdd(`0)">
+            <summary>
+            Appends an item to this group.
+            </summary>
+            <param name="newSearch">The item to add.</param>
+        </member>
+        <member name="M:TD_Find_Lib.SearchGroupBase`1.ConfirmPaste(`0,System.Int32)">
+            <summary>
+            Prompts confirmation to overwrite an existing search or save it as a copy.
+            Uses the configured <see cref="P:TD_Find_Lib.SearchGroupBase`1.ConfirmationService"/>.
+            </summary>
+            <param name="newSearch">The new search item.</param>
+            <param name="i">The index of the existing matching item.</param>
+        </member>
+        <member name="M:TD_Find_Lib.SearchGroupBase`1.TryAdd(`0)">
+            <summary>
+            Adds an item, prompting confirmation if an item with the same name already exists.
+            </summary>
+            <param name="search">The item to add.</param>
+        </member>
+        <member name="M:TD_Find_Lib.SearchGroupBase`1.ExposeData">
+            <inheritdoc />
+        </member>
+        <member name="T:TD_Find_Lib.SearchStorage">
+            <summary>
+            GUI facade providing extension methods and button triggers for searching, importing, and exporting.
+            </summary>
+            <remarks>
+            Follows the Single Responsibility Principle (SRP) and Facade Pattern by delegating matching logic
+            to <see cref="T:TD_Find_Lib.SearchTransferSourceMatcher"/> and menu generation to <see cref="T:TD_Find_Lib.SearchTransferMenuBuilder"/>.
+            </remarks>
+        </member>
+        <member name="M:TD_Find_Lib.SearchStorage.ButtonOpenLibrary(Verse.WidgetRow)">
+            <summary>
+            Adds a button to the widget row that opens the search library window.
+            </summary>
+            <param name="row">The widget row to draw upon.</param>
+        </member>
+        <member name="M:TD_Find_Lib.SearchStorage.ButtonOpenLibrary(UnityEngine.Rect)">
+            <summary>
+            Draws a square button in the given rect that opens the search library window.
+            </summary>
+            <param name="rect">The bounding rectangle for the button.</param>
+        </member>
+        <member name="M:TD_Find_Lib.SearchStorage.ButtonChooseImportSearch(Verse.WidgetRow,System.Action{TD_Find_Lib.QuerySearch},System.String,TD_Find_Lib.QuerySearch.CloneArgs)">
+            <summary>
+            Adds a button to the widget row that opens an import float menu for a single search.
+            </summary>
+            <param name="row">The widget row.</param>
+            <param name="handler">Callback invoked when a search is chosen.</param>
+            <param name="source">Source filter tag.</param>
+            <param name="cloneArgs">Clone parameters for the imported search.</param>
+        </member>
+        <member name="M:TD_Find_Lib.SearchStorage.ImportSearchOptions(System.Action{TD_Find_Lib.QuerySearch},System.String,TD_Find_Lib.QuerySearch.CloneArgs)">
+            <summary>
+            Generates float menu options for importing a search.
+            </summary>
+        </member>
+        <member name="M:TD_Find_Lib.SearchStorage.ImportFromListSubmenu(TD_Find_Lib.SearchGroup,System.Action{TD_Find_Lib.QuerySearch},TD_Find_Lib.QuerySearch.CloneArgs)">
+            <summary>
+            Opens a submenu of searches from a specific search group.
+            </summary>
+        </member>
+        <member name="M:TD_Find_Lib.SearchStorage.ButtonChooseExportSearch(Verse.WidgetRow,TD_Find_Lib.QuerySearch,System.String)">
+            <summary>
+            Adds a button to the widget row to export a query search.
+            </summary>
+        </member>
+        <member name="M:TD_Find_Lib.SearchStorage.ExportSearchOptions(TD_Find_Lib.QuerySearch,System.String)">
+            <summary>
+            Generates float menu options for exporting a query search.
+            </summary>
+        </member>
+        <member name="M:TD_Find_Lib.SearchStorage.ButtonChooseExportQueryHolder(Verse.WidgetRow,TD_Find_Lib.QueryHolder,System.String)">
+            <summary>
+            Adds a button to the widget row to export a query holder.
+            </summary>
+        </member>
+        <member name="M:TD_Find_Lib.SearchStorage.ExportHolderOptions(TD_Find_Lib.QueryHolder,System.String)">
+            <summary>
+            Generates float menu options for exporting a query holder as a search.
+            </summary>
+        </member>
+        <member name="M:TD_Find_Lib.SearchStorage.ButtonChooseImportSearchGroup(Verse.WidgetRow,System.Action{TD_Find_Lib.SearchGroup},System.String,TD_Find_Lib.QuerySearch.CloneArgs)">
+            <summary>
+            Adds a button to the widget row to import a search group.
+            </summary>
+        </member>
+        <member name="M:TD_Find_Lib.SearchStorage.ImportSearchGroupOptions(System.Action{TD_Find_Lib.SearchGroup},System.String,TD_Find_Lib.QuerySearch.CloneArgs)">
+            <summary>
+            Generates float menu options for importing a search group.
+            </summary>
+        </member>
+        <member name="M:TD_Find_Lib.SearchStorage.ButtonChooseExportSearchGroup(Verse.WidgetRow,TD_Find_Lib.SearchGroup,System.String)">
+            <summary>
+            Adds a button to the widget row to export a search group.
+            </summary>
+        </member>
+        <member name="M:TD_Find_Lib.SearchStorage.ExportSearchGroupOptions(TD_Find_Lib.SearchGroup,System.String)">
+            <summary>
+            Generates float menu options for exporting a search group.
+            </summary>
+        </member>
+        <member name="M:TD_Find_Lib.SearchStorage.ButtonChooseImportSearchLibrary(Verse.WidgetRow,System.Action{System.Collections.Generic.List{TD_Find_Lib.SearchGroup}},System.String,TD_Find_Lib.QuerySearch.CloneArgs)">
+            <summary>
+            Adds a button to the widget row to import a search library.
+            </summary>
+        </member>
+        <member name="M:TD_Find_Lib.SearchStorage.ImportSearchLibraryOptions(System.Action{System.Collections.Generic.List{TD_Find_Lib.SearchGroup}},System.String,TD_Find_Lib.QuerySearch.CloneArgs)">
+            <summary>
+            Generates float menu options for importing a search library.
+            </summary>
+        </member>
+        <member name="M:TD_Find_Lib.SearchStorage.ButtonChooseExportSearchLibrary(Verse.WidgetRow,System.Collections.Generic.List{TD_Find_Lib.SearchGroup},System.String)">
+            <summary>
+            Adds a button to the widget row to export a search library.
+            </summary>
+        </member>
+        <member name="M:TD_Find_Lib.SearchStorage.ExportSearchLibraryOptions(System.Collections.Generic.List{TD_Find_Lib.SearchGroup},System.String)">
+            <summary>
+            Generates float menu options for exporting a search library.
+            </summary>
+        </member>
+        <member name="M:TD_Find_Lib.SearchStorage.SourceMatch(System.String,System.String)">
+            <summary>
+            Evaluates whether two source tags match.
+            Delegates to <see cref="M:TD_Find_Lib.SearchTransferSourceMatcher.IsMatch(System.String,System.String)"/>.
+            </summary>
+        </member>
+        <member name="T:TD_Find_Lib.ISearchProviderBase">
+            <summary>
+            Base interface for all search providers.
+            </summary>
+        </member>
+        <member name="P:TD_Find_Lib.ISearchProviderBase.ProvideName">
+            <summary>
+            Gets the display name of this provider.
+            </summary>
+        </member>
+        <member name="T:TD_Find_Lib.ISingleSearchProvider">
+            <summary>
+            Represents an endpoint capable of providing a single <see cref="T:TD_Find_Lib.QuerySearch"/>.
+            Follows the Interface Segregation Principle (ISP).
+            </summary>
+        </member>
+        <member name="M:TD_Find_Lib.ISingleSearchProvider.ProvideSingle">
+            <summary>
+            Provides a single query search instance.
+            </summary>
+            <returns>A <see cref="T:TD_Find_Lib.QuerySearch"/>, or <c>null</c> if not available.</returns>
+        </member>
+        <member name="T:TD_Find_Lib.IGroupSearchProvider">
+            <summary>
+            Represents an endpoint capable of providing a <see cref="T:TD_Find_Lib.SearchGroup"/>.
+            Follows the Interface Segregation Principle (ISP).
+            </summary>
+        </member>
+        <member name="M:TD_Find_Lib.IGroupSearchProvider.ProvideGroup">
+            <summary>
+            Provides a search group instance.
+            </summary>
+            <returns>A <see cref="T:TD_Find_Lib.SearchGroup"/>, or <c>null</c> if not available.</returns>
+        </member>
+        <member name="T:TD_Find_Lib.ILibrarySearchProvider">
+            <summary>
+            Represents an endpoint capable of providing a library of <see cref="T:TD_Find_Lib.SearchGroup"/>s.
+            Follows the Interface Segregation Principle (ISP).
+            </summary>
+        </member>
+        <member name="M:TD_Find_Lib.ILibrarySearchProvider.ProvideLibrary">
+            <summary>
+            Provides a list of search groups representing a search library.
+            </summary>
+            <returns>A list of <see cref="T:TD_Find_Lib.SearchGroup"/>s, or <c>null</c> if not available.</returns>
+        </member>
+        <member name="T:TD_Find_Lib.ISearchProvider">
+            <summary>
+            Composite search provider interface maintaining full backward compatibility.
+            Implements <see cref="T:TD_Find_Lib.ISingleSearchProvider"/>, <see cref="T:TD_Find_Lib.IGroupSearchProvider"/>, and <see cref="T:TD_Find_Lib.ILibrarySearchProvider"/>.
+            </summary>
+        </member>
+        <member name="T:TD_Find_Lib.ISearchProvider.Method">
+            <summary>
+            Enumeration indicating the scope of data provided by this search provider.
+            </summary>
+        </member>
+        <member name="M:TD_Find_Lib.ISearchProvider.ProvideMethod">
+            <summary>
+            Determines which method of search provision is currently supported.
+            </summary>
+            <returns>The supported <see cref="T:TD_Find_Lib.ISearchProvider.Method"/>.</returns>
+        </member>
+        <member name="T:TD_Find_Lib.ISearchReceiver">
+            <summary>
+            Endpoint capable of receiving a single <see cref="T:TD_Find_Lib.QuerySearch"/>.
+            </summary>
+        </member>
+        <member name="P:TD_Find_Lib.ISearchReceiver.ReceiveName">
+            <summary>
+            Gets the display name of this receiver.
+            </summary>
+        </member>
+        <member name="P:TD_Find_Lib.ISearchReceiver.CloneArgs">
+            <summary>
+            Gets the clone arguments used when preparing a search for this receiver.
+            </summary>
+        </member>
+        <member name="M:TD_Find_Lib.ISearchReceiver.CanReceive">
+            <summary>
+            Determines whether this receiver is currently valid and ready to receive.
+            </summary>
+            <returns><c>true</c> if the receiver can receive; otherwise, <c>false</c>.</returns>
+        </member>
+        <member name="M:TD_Find_Lib.ISearchReceiver.Receive(TD_Find_Lib.QuerySearch)">
+            <summary>
+            Receives a single search.
+            </summary>
+            <param name="search">The search being transferred.</param>
+        </member>
+        <member name="T:TD_Find_Lib.ISearchGroupReceiver">
+            <summary>
+            Endpoint capable of receiving a <see cref="T:TD_Find_Lib.SearchGroup"/>.
+            </summary>
+        </member>
+        <member name="P:TD_Find_Lib.ISearchGroupReceiver.ReceiveName">
+            <summary>
+            Gets the display name of this receiver.
+            </summary>
+        </member>
+        <member name="P:TD_Find_Lib.ISearchGroupReceiver.CloneArgs">
+            <summary>
+            Gets the clone arguments used when preparing a search group for this receiver.
+            </summary>
+        </member>
+        <member name="M:TD_Find_Lib.ISearchGroupReceiver.CanReceive">
+            <summary>
+            Determines whether this receiver is currently valid and ready to receive.
+            </summary>
+            <returns><c>true</c> if the receiver can receive; otherwise, <c>false</c>.</returns>
+        </member>
+        <member name="M:TD_Find_Lib.ISearchGroupReceiver.Receive(TD_Find_Lib.SearchGroup)">
+            <summary>
+            Receives a search group.
+            </summary>
+            <param name="search">The search group being transferred.</param>
+        </member>
+        <member name="T:TD_Find_Lib.ISearchLibraryReceiver">
+            <summary>
+            Endpoint capable of receiving an entire search library.
+            </summary>
+        </member>
+        <member name="P:TD_Find_Lib.ISearchLibraryReceiver.ReceiveName">
+            <summary>
+            Gets the display name of this receiver.
+            </summary>
+        </member>
+        <member name="P:TD_Find_Lib.ISearchLibraryReceiver.CloneArgs">
+            <summary>
+            Gets the clone arguments used when preparing a search library for this receiver.
+            </summary>
+        </member>
+        <member name="M:TD_Find_Lib.ISearchLibraryReceiver.CanReceive">
+            <summary>
+            Determines whether this receiver is currently valid and ready to receive.
+            </summary>
+            <returns><c>true</c> if the receiver can receive; otherwise, <c>false</c>.</returns>
+        </member>
+        <member name="M:TD_Find_Lib.ISearchLibraryReceiver.Receive(System.Collections.Generic.List{TD_Find_Lib.SearchGroup})">
+            <summary>
+            Receives a library of search groups.
+            </summary>
+            <param name="search">The list of search groups being transferred.</param>
+        </member>
+        <member name="T:TD_Find_Lib.ISearchGroupReceiverFloat">
+            <summary>
+            Extends <see cref="T:TD_Find_Lib.ISearchGroupReceiver"/> to provide custom float menu options when exporting.
+            </summary>
+        </member>
+        <member name="M:TD_Find_Lib.ISearchGroupReceiverFloat.ReceiveFloat(TD_Find_Lib.SearchGroup)">
+            <summary>
+            Generates float menu options for exporting a search group.
+            </summary>
+            <param name="search">The search group being exported.</param>
+            <returns>A list of float menu options.</returns>
+        </member>
+        <member name="T:TD_Find_Lib.ISearchReceiverFloat">
+            <summary>
+            Extends <see cref="T:TD_Find_Lib.ISearchReceiver"/> to provide custom float menu options when exporting.
+            </summary>
+        </member>
+        <member name="M:TD_Find_Lib.ISearchReceiverFloat.ReceiveFloat(TD_Find_Lib.QuerySearch)">
+            <summary>
+            Generates float menu options for exporting a query search.
+            </summary>
+            <param name="search">The query search being exported.</param>
+            <returns>A list of float menu options.</returns>
+        </member>
+        <member name="T:TD_Find_Lib.ISearchTransferRegistry">
+            <summary>
+            Registry contract managing the collection of search providers and receivers.
+            Adheres to Dependency Inversion Principle (DIP).
+            </summary>
+        </member>
+        <member name="P:TD_Find_Lib.ISearchTransferRegistry.Receivers">
+            <summary>Gets the list of registered single-search receivers.</summary>
+        </member>
+        <member name="P:TD_Find_Lib.ISearchTransferRegistry.GroupReceivers">
+            <summary>Gets the list of registered search-group receivers.</summary>
+        </member>
+        <member name="P:TD_Find_Lib.ISearchTransferRegistry.LibraryReceivers">
+            <summary>Gets the list of registered search-library receivers.</summary>
+        </member>
+        <member name="P:TD_Find_Lib.ISearchTransferRegistry.Providers">
+            <summary>Gets the list of registered search providers.</summary>
+        </member>
+        <member name="M:TD_Find_Lib.ISearchTransferRegistry.Register(System.Object)">
+            <summary>
+            Registers an object that implements any search receiver or provider interfaces.
+            </summary>
+            <param name="obj">The receiver or provider instance to register.</param>
+        </member>
+        <member name="M:TD_Find_Lib.ISearchTransferRegistry.Deregister(System.Object)">
+            <summary>
+            Deregisters an object from all receiver and provider lists.
+            </summary>
+            <param name="obj">The receiver or provider instance to deregister.</param>
+        </member>
+        <member name="T:TD_Find_Lib.SearchTransferRegistry">
+            <summary>
+            Default implementation of <see cref="T:TD_Find_Lib.ISearchTransferRegistry"/> delegating to <see cref="T:TD_Find_Lib.TransferRegistryCore`4"/>.
+            </summary>
+        </member>
+        <member name="T:TD_Find_Lib.SearchTransfer">
+            <summary>
+            Static registry facade maintaining full backward compatibility with existing mods and callers.
+            Delegates to <see cref="P:TD_Find_Lib.SearchTransferRegistry.Instance"/>.
+            </summary>
+        </member>
+        <member name="M:TD_Find_Lib.SearchTransfer.Register(System.Object)">
+            <summary>
+            Registers an endpoint instance across all applicable receiver and provider registries.
+            </summary>
+            <param name="obj">The endpoint object to register.</param>
+        </member>
+        <member name="M:TD_Find_Lib.SearchTransfer.Deregister(System.Object)">
+            <summary>
+            Deregisters an endpoint instance from all applicable receiver and provider registries.
+            </summary>
+            <param name="obj">The endpoint object to deregister.</param>
+        </member>
+        <member name="T:TD_Find_Lib.ClipboardTransfer">
+            <summary>
+            Handles search transfer via the system clipboard.
+            Implements multiple segregated interfaces for single, group, and library search transfers.
+            </summary>
+        </member>
+        <member name="T:TD_Find_Lib.DefaultSearches">
+            <summary>
+            Provides sample searches loaded from the mod's About/DefaultSearches.xml file.
+            Follows the Interface Segregation Principle (ISP) as a library search provider.
+            </summary>
+        </member>
+        <member name="T:TD_Find_Lib.SearchTransferMenuBuilder">
+            <summary>
+            Builder service responsible for creating float menu options for search import and export workflows.
+            Delegates endpoint filtering and menu planning to <see cref="T:TD_Find_Lib.TransferMenuPlanner"/>.
+            </summary>
+        </member>
+        <member name="P:TD_Find_Lib.SearchTransferMenuBuilder.OptionFactory">
+            <summary>
+            Factory function used to instantiate <see cref="T:Verse.FloatMenuOption"/> instances.
+            Enables headless test execution without requiring active Unity font and GUI subsystems.
+            </summary>
+        </member>
+        <member name="M:TD_Find_Lib.SearchTransferMenuBuilder.BuildImportSearchOptions(System.Action{TD_Find_Lib.QuerySearch},System.String,TD_Find_Lib.QuerySearch.CloneArgs,TD_Find_Lib.ISearchTransferRegistry)">
+            <summary>
+            Builds the list of float menu options available for importing a single query search.
+            </summary>
+        </member>
+        <member name="M:TD_Find_Lib.SearchTransferMenuBuilder.BuildImportFromListSubmenu(TD_Find_Lib.SearchGroup,System.Action{TD_Find_Lib.QuerySearch},TD_Find_Lib.QuerySearch.CloneArgs)">
+            <summary>
+            Opens a submenu displaying the searches within a given <see cref="T:TD_Find_Lib.SearchGroup"/> for import selection.
+            </summary>
+        </member>
+        <member name="M:TD_Find_Lib.SearchTransferMenuBuilder.BuildExportSearchOptions(TD_Find_Lib.QuerySearch,System.String,TD_Find_Lib.ISearchTransferRegistry)">
+            <summary>
+            Builds the list of float menu options available for exporting a query search.
+            </summary>
+        </member>
+        <member name="M:TD_Find_Lib.SearchTransferMenuBuilder.BuildExportHolderOptions(TD_Find_Lib.QueryHolder,System.String,TD_Find_Lib.ISearchTransferRegistry)">
+            <summary>
+            Builds the list of float menu options for exporting a generic <see cref="T:TD_Find_Lib.QueryHolder"/> as a search.
+            </summary>
+        </member>
+        <member name="M:TD_Find_Lib.SearchTransferMenuBuilder.BuildImportSearchGroupOptions(System.Action{TD_Find_Lib.SearchGroup},System.String,TD_Find_Lib.QuerySearch.CloneArgs,TD_Find_Lib.ISearchTransferRegistry)">
+            <summary>
+            Builds the list of float menu options available for importing a <see cref="T:TD_Find_Lib.SearchGroup"/>.
+            </summary>
+        </member>
+        <member name="M:TD_Find_Lib.SearchTransferMenuBuilder.BuildExportSearchGroupOptions(TD_Find_Lib.SearchGroup,System.String,TD_Find_Lib.ISearchTransferRegistry)">
+            <summary>
+            Builds the list of float menu options available for exporting a <see cref="T:TD_Find_Lib.SearchGroup"/>.
+            </summary>
+        </member>
+        <member name="M:TD_Find_Lib.SearchTransferMenuBuilder.BuildImportSearchLibraryOptions(System.Action{System.Collections.Generic.List{TD_Find_Lib.SearchGroup}},System.String,TD_Find_Lib.QuerySearch.CloneArgs,TD_Find_Lib.ISearchTransferRegistry)">
+            <summary>
+            Builds the list of float menu options available for importing a search library.
+            </summary>
+        </member>
+        <member name="M:TD_Find_Lib.SearchTransferMenuBuilder.BuildExportSearchLibraryOptions(System.Collections.Generic.List{TD_Find_Lib.SearchGroup},System.String,TD_Find_Lib.ISearchTransferRegistry)">
+            <summary>
+            Builds the list of float menu options available for exporting a search library.
+            </summary>
+        </member>
+        <member name="M:TD_Find_Lib.ContentsUtility.AddAllKnownThingsInside(Verse.IThingHolder,System.Collections.Generic.List{Verse.Thing})">
+            <summary>
+            Recursively gathers all known things inside the specified container, excluding corpses and minified things.
+            Performs single-pass indexing to avoid LINQ iterator allocations.
+            </summary>
+            <param name="holder">The container holder to inspect.</param>
+            <param name="outThings">The output list receiving discovered items.</param>
+        </member>
+        <member name="T:TD_Find_Lib.MaskFilter`2">
+            <summary>
+            Base abstraction for dual-mask filters managing required (must-have) and prohibited (cannot-have) selections.
+            </summary>
+            <typeparam name="T">The individual element or flag type.</typeparam>
+            <typeparam name="TGroup">The collection or composite mask type representing grouped options.</typeparam>
+        </member>
+        <member name="M:TD_Find_Lib.MaskFilter`2.AppliesTo(`1)">
+            <summary>
+            Determines whether the specified candidate option group satisfies both must-have and cannot-have mask criteria.
+            </summary>
+        </member>
+        <member name="T:TD_Find_Lib.MaskFilterDef`1">
+            <summary>
+            Manages dual-mask filtering for lists of RimWorld <see cref="T:Verse.Def"/> instances.
+            Delegates core subset evaluation to <see cref="T:TD_Find_Lib.SetMaskFilterCore`1"/>.
+            </summary>
+            <typeparam name="T">The concrete <see cref="T:Verse.Def"/> type.</typeparam>
+        </member>
+        <member name="M:TD_Find_Lib.MaskFilterDef`1.AppliesTo(System.Collections.Generic.List{`0})">
+            <inheritdoc />
+        </member>
+        <member name="T:TD_Find_Lib.MaskFilterEnum`1">
+            <summary>
+            Manages dual-mask filtering for bitwise Enum flag combinations across all enum underlying types.
+            Delegates bitmask logic to <see cref="T:TD_Find_Lib.EnumMaskFilterCore`1"/>.
+            </summary>
+            <typeparam name="T">The concrete Enum type.</typeparam>
+        </member>
+        <member name="M:TD_Find_Lib.MaskFilterEnum`1.AppliesTo(`0)">
+            <inheritdoc />
+        </member>
+        <member name="T:TD_Find_Lib.ThingQueryFoodIngredientCategory">
+            <summary>
+            Category helper for <see cref="T:TD_Find_Lib.ThingQueryFoodIngredient"/> matching things whose
+            <see cref="T:RimWorld.CompIngredients"/> contains an ingredient in the selected category.
+            </summary>
+        </member>
+        <member name="M:TD_Find_Lib.ThingQueryFoodIngredientCategory.MatchesCategory(Verse.Thing,System.String)">
+            <summary>
+            Returns <c>true</c> if <paramref name="thing"/> has a <see cref="T:RimWorld.CompIngredients"/> component
+            containing at least one ingredient whose category matches <paramref name="categoryKey"/>.
+            </summary>
+        </member>
+        <member name="T:TD_Find_Lib.ThingQueryFoodIngredient">
+            <summary>
+            Filters things by ingredients recorded in <see cref="T:RimWorld.CompIngredients"/>, presenting a searchable
+            <see cref="T:TD_Find_Lib.Dialog_ChooseThingDef"/> restricted to meal and baby food ingredient items and their categories.
+            </summary>
+        </member>
+        <member name="M:TD_Find_Lib.ThingQueryFoodIngredient.MatchesIngredient(Verse.Thing,Verse.ThingDef)">
+            <summary>
+            Returns <c>true</c> if <paramref name="thing"/> has a <see cref="T:RimWorld.CompIngredients"/> component
+            containing <paramref name="targetDef"/>.
+            </summary>
+        </member>
+        <member name="M:TD_Find_Lib.ThingQueryFoodIngredient.IsMealOrBabyFood(Verse.ThingDef)">
+            <summary>
+            Returns <c>true</c> when <paramref name="def"/> represents a meal or baby food
+            that tracks ingredients via <see cref="T:RimWorld.CompIngredients"/>.
+            </summary>
+        </member>
+        <member name="M:TD_Find_Lib.ThingQueryFoodIngredient.CollectFoodIngredientDefs(System.Collections.Generic.IEnumerable{Verse.RecipeDef},System.Collections.Generic.IEnumerable{Verse.ThingDef},Verse.ThingCategoryDef)">
+            <summary>
+            Collects all valid <see cref="T:Verse.ThingDef"/> items that can serve as ingredients for meals or baby food
+            from the specified recipes and optional <paramref name="foodRawCategory"/> defs.
+            </summary>
+        </member>
+        <member name="M:TD_Find_Lib.ThingQueryFoodIngredient.ClearIngredientCache">
+            <summary>
+            Clears the cached list of food ingredient definitions.
+            </summary>
+        </member>
+        <member name="M:TD_Find_Lib.ThingQueryEquipment.AppliesDirectlyTo(Verse.Thing)">
+            <inheritdoc />
+            <remarks>
+            Single-pass evaluation eliminates redundant generator instantiations and early-exits on mismatch in All mode.
+            </remarks>
+        </member>
+        <member name="M:TD_Find_Lib.ThingQueryNearby.AppliesDirectlyTo(Verse.Thing)">
+            <inheritdoc />
+            <remarks>
+            Employs map clipping to avoid off-map checks and uses fast direct list indexing to eliminate delegate allocations.
+            </remarks>
+        </member>
+        <member name="M:TD_Find_Lib.HeldQueries.AppliesTo(Verse.Thing)">
+            <summary>
+            Evaluates whether the specified thing satisfies the query hierarchy.
+            Employs direct indexed iteration with short-circuiting and pruning to eliminate delegate allocations.
+            </summary>
+            <param name="t">The candidate thing to test.</param>
+            <returns><c>true</c> if the thing satisfies the configured queries; otherwise, <c>false</c>.</returns>
+            <remarks>
+            <para>Time Complexity: In ALL mode, best-case O(1) upon first failing enabled query; worst-case O(K).
+            In ANY mode, best-case O(1) upon meeting threshold count or pruning early; worst-case O(K).</para>
+            <para>Space Complexity: O(1) auxiliary space with zero heap allocations.</para>
+            </remarks>
+        </member>
+        <member name="M:TD_Find_Lib.HeldQueries.Filter(System.Collections.Generic.List{Verse.Thing}@)">
+            <summary>
+            Filters a list of things in-place or via buffer swap against the held query hierarchy.
+            Delegates to <see cref="M:TD_Find_Lib.QueryGroupEvaluator.Filter``2(System.Collections.Generic.IList{``0},System.Collections.Generic.List{``1}@,System.Boolean,System.Int32)"/> for thread-safe, zero-allocation evaluation.
+            </summary>
+        </member>
+        <member name="T:TD_Find_Lib.SearchParameters">
+            <summary>
+            Holds parameters defining what and where a <see cref="T:TD_Find_Lib.QuerySearch"/> should execute.
+            </summary>
+        </member>
+        <member name="F:TD_Find_Lib.SearchParameters.listType">
+            <summary>What basic list of things to search.</summary>
+        </member>
+        <member name="F:TD_Find_Lib.SearchParameters.mapType">
+            <summary>Map target selection mode.</summary>
+        </member>
+        <member name="F:TD_Find_Lib.SearchParameters.searchMaps">
+            <summary>Specific maps to search when <see cref="F:TD_Find_Lib.SearchParameters.mapType"/> is <see cref="F:TD_Find_Lib.SearchMapType.ChosenMaps"/>.</summary>
+        </member>
+        <member name="M:TD_Find_Lib.SearchParameters.Clone(System.Boolean)">
+            <summary>
+            Creates a deep copy of these search parameters.
+            </summary>
+            <param name="includeMaps">Whether to copy map references.</param>
+            <returns>A new <see cref="T:TD_Find_Lib.SearchParameters"/> instance.</returns>
+        </member>
+        <member name="M:TD_Find_Lib.SearchParameters.ExposeData">
+            <summary>
+            Serializes or deserializes parameters via RimWorld Scribe.
+            </summary>
+        </member>
+        <member name="T:TD_Find_Lib.SearchResult">
+            <summary>
+            Holds the found items and statistics resulting from executing a <see cref="T:TD_Find_Lib.QuerySearch"/>.
+            </summary>
+        </member>
+        <member name="F:TD_Find_Lib.SearchResult.resultMaps">
+            <summary>The maps that were searched.</summary>
+        </member>
+        <member name="F:TD_Find_Lib.SearchResult.allThings">
+            <summary>Combined list of all found things across searched maps.</summary>
+        </member>
+        <member name="F:TD_Find_Lib.SearchResult.allThingsCount">
+            <summary>Total count of found things including individual stack sizes.</summary>
+        </member>
+        <member name="F:TD_Find_Lib.SearchResult.mapThings">
+            <summary>Dictionary mapping each searched map to its matching things.</summary>
+        </member>
+        <member name="F:TD_Find_Lib.SearchResult.godMode">
+            <summary>Whether god mode was active when the search was executed.</summary>
+        </member>
+        <member name="T:TD_Find_Lib.IQuerySearch">
+            <summary>
+            Interface representing an entity that exposes an underlying <see cref="T:TD_Find_Lib.QuerySearch"/>.
+            </summary>
+        </member>
+        <member name="P:TD_Find_Lib.IQuerySearch.Search">
+            <summary>Gets the search instance.</summary>
+        </member>
+        <member name="T:TD_Find_Lib.QuerySearch">
+            <summary>
+            Root orchestrator for a TD Find Lib search.
+            </summary>
+            <remarks>
+            Refactored to adhere to the Single Responsibility Principle (SRP) and Open/Closed Principle (OCP):
+            candidate item retrieval is delegated to <see cref="T:TD_Find_Lib.ThingSourceDispatcher"/>, and first-use
+            notifications are handled by <see cref="T:TD_Find_Lib.TutorialNotificationService"/>.
+            </remarks>
+        </member>
+        <member name="P:TD_Find_Lib.QuerySearch.Search">
+            <inheritdoc />
+        </member>
+        <member name="F:TD_Find_Lib.QuerySearch.parameters">
+            <summary>Configuration parameters defining the search scope.</summary>
+        </member>
+        <member name="F:TD_Find_Lib.QuerySearch.result">
+            <summary>The results produced by the latest search execution.</summary>
+        </member>
+        <member name="M:TD_Find_Lib.QuerySearch.ToString">
+            <inheritdoc />
+        </member>
+        <member name="F:TD_Find_Lib.QuerySearch.active">
+            <summary>
+            Whether this search is actively running and updating its result list.
+            Inactive searches in the library do not execute periodically.
+            </summary>
+        </member>
+        <member name="M:TD_Find_Lib.QuerySearch.NotifyUpdated">
+            <inheritdoc />
+        </member>
+        <member name="P:TD_Find_Lib.QuerySearch.Active">
+            <inheritdoc />
+        </member>
+        <member name="P:TD_Find_Lib.QuerySearch.ListType">
+            <summary>Gets the current search list type flags.</summary>
+        </member>
+        <member name="M:TD_Find_Lib.QuerySearch.SetListType(TD_Find_Lib.SearchListType,System.Boolean)">
+            <summary>Sets a new search list type, normalizing conflicting flags.</summary>
+        </member>
+        <member name="M:TD_Find_Lib.QuerySearch.AddListType(TD_Find_Lib.SearchListType,System.Boolean)">
+            <summary>Adds a search list type flag, resolving conflicts.</summary>
+        </member>
+        <member name="M:TD_Find_Lib.QuerySearch.RemoveListType(TD_Find_Lib.SearchListType,System.Boolean)">
+            <summary>Removes a search list type flag.</summary>
+        </member>
+        <member name="M:TD_Find_Lib.QuerySearch.ToggleListType(TD_Find_Lib.SearchListType,System.Boolean)">
+            <summary>Toggles a search list type flag.</summary>
+        </member>
+        <member name="M:TD_Find_Lib.QuerySearch.NotifyMapChange">
+            <summary>Notifies all child queries that target maps have changed.</summary>
+        </member>
+        <member name="M:TD_Find_Lib.QuerySearch.SetSearchChosenMaps">
+            <summary>Configures the search to target custom chosen maps.</summary>
+        </member>
+        <member name="M:TD_Find_Lib.QuerySearch.SetSearchMap(Verse.Map,System.Boolean)">
+            <summary>Sets a single map to search.</summary>
+        </member>
+        <member name="M:TD_Find_Lib.QuerySearch.SetSearchMaps(System.Collections.Generic.IEnumerable{Verse.Map},System.Boolean)">
+            <summary>Sets multiple maps to search.</summary>
+        </member>
+        <member name="M:TD_Find_Lib.QuerySearch.AddSearchMap(Verse.Map,System.Boolean)">
+            <summary>Adds a map to the search list.</summary>
+        </member>
+        <member name="M:TD_Find_Lib.QuerySearch.RemoveSearchMap(Verse.Map,System.Boolean)">
+            <summary>Removes a map from the search list.</summary>
+        </member>
+        <member name="M:TD_Find_Lib.QuerySearch.ToggleSearchMap(Verse.Map,System.Boolean)">
+            <summary>Toggles inclusion of a map in the search list.</summary>
+        </member>
+        <member name="M:TD_Find_Lib.QuerySearch.SetSearchCurrentMap(System.Boolean)">
+            <summary>Configures search to execute on the current active map.</summary>
+        </member>
+        <member name="M:TD_Find_Lib.QuerySearch.SetSearchAllMaps(System.Boolean)">
+            <summary>Configures search to execute across all loaded maps.</summary>
+        </member>
+        <member name="P:TD_Find_Lib.QuerySearch.MapType">
+            <summary>Gets the current map selection mode.</summary>
+        </member>
+        <member name="P:TD_Find_Lib.QuerySearch.ChosenMaps">
+            <summary>Gets the list of chosen maps, or <c>null</c> if not in chosen maps mode.</summary>
+        </member>
+        <member name="M:TD_Find_Lib.QuerySearch.AllMaps">
+            <summary>Determines whether the search targets all maps.</summary>
+        </member>
+        <member name="M:TD_Find_Lib.QuerySearch.CurMap">
+            <summary>Determines whether the search targets the current map.</summary>
+        </member>
+        <member name="M:TD_Find_Lib.QuerySearch.ForceCurMap">
+            <summary>Determines whether any child query restricts execution strictly to the current map.</summary>
+        </member>
+        <member name="M:TD_Find_Lib.QuerySearch.#ctor">
+            <summary>
+            Initializes an inactive query search targeting the current map.
+            </summary>
+        </member>
+        <member name="M:TD_Find_Lib.QuerySearch.#ctor(Verse.Map)">
+            <summary>
+            Initializes an active query search bound to the specified map.
+            </summary>
+            <param name="map">The map to search.</param>
+        </member>
+        <member name="M:TD_Find_Lib.QuerySearch.Reset">
+            <inheritdoc />
+        </member>
+        <member name="M:TD_Find_Lib.QuerySearch.ExposeData">
+            <inheritdoc />
+        </member>
+        <member name="M:TD_Find_Lib.QuerySearch.GetMapNameSuffix">
+            <summary>Generates a formatted string suffix describing the maps searched.</summary>
+        </member>
+        <member name="M:TD_Find_Lib.QuerySearch.GetMapOptionLabel">
+            <summary>Generates a user-facing label for the map selection option button.</summary>
+        </member>
+        <member name="T:TD_Find_Lib.QuerySearch.CloneType">
+            <summary>Defines the type of clone operation to perform.</summary>
+        </member>
+        <member name="T:TD_Find_Lib.QuerySearch.CloneArgs">
+            <summary>
+            Arguments parameterizing a search cloning operation.
+            </summary>
+        </member>
+        <member name="M:TD_Find_Lib.QuerySearch.Clone(TD_Find_Lib.QuerySearch.CloneArgs)">
+            <summary>
+            Clones this search according to the specified arguments.
+            </summary>
+        </member>
+        <member name="M:TD_Find_Lib.QuerySearch.CloneInactive(System.String)">
+            <summary>Clones this search as an inactive copy for saving in a library.</summary>
+        </member>
+        <member name="M:TD_Find_Lib.QuerySearch.CloneForUseSingle(Verse.Map,System.String)">
+            <summary>Clones this search as an active copy for immediate execution on a single map.</summary>
+        </member>
+        <member name="M:TD_Find_Lib.QuerySearch.CloneForUse(System.Collections.Generic.List{Verse.Map},System.String)">
+            <summary>Clones this search as an active copy for immediate execution on multiple maps.</summary>
+        </member>
+        <member name="F:TD_Find_Lib.QuerySearch.oncePerTick">
+            <summary>Whether search recalculation is throttled to at most once per tick.</summary>
+        </member>
+        <member name="F:TD_Find_Lib.QuerySearch.changedSinceRemake">
+            <summary>Indicates that filters have changed since the last remake.</summary>
+        </member>
+        <member name="F:TD_Find_Lib.QuerySearch.lastRemakeTick">
+            <summary>Game tick on which the search list was last refreshed.</summary>
+        </member>
+        <member name="M:TD_Find_Lib.QuerySearch.Changed">
+            <inheritdoc />
+        </member>
+        <member name="F:TD_Find_Lib.QuerySearch.DefaultThingComparison">
+            <summary>
+            Static comparison delegate providing a deterministic ordering of result things:
+            1) Primary: def shortHash
+            2) Secondary: stuff shortHash (0 if none)
+            3) Tertiary: grid position key (x + z * 1000)
+            Uses static delegate with zero heap allocations during sort comparisons.
+            </summary>
+        </member>
+        <member name="M:TD_Find_Lib.QuerySearch.IsValidSearchMap(Verse.Map)">
+            <summary>
+            Determines whether a <see cref="T:Verse.Map"/> is valid and initialized for candidate gathering.
+            Protects against null <see cref="P:Verse.Find.CurrentMap"/> or deinitialized maps during map transitions (e.g., Odyssey gravship travel).
+            </summary>
+        </member>
+        <member name="M:TD_Find_Lib.QuerySearch.RemakeList">
+            <summary>
+            Re-executes the search across configured maps, updating <see cref="F:TD_Find_Lib.QuerySearch.result"/>.
+            Eliminates LINQ delegate allocations in sort and sum operations to minimize GC pressure and preserve game TPS.
+            </summary>
+        </member>
+        <member name="M:TD_Find_Lib.QuerySearch.Get(Verse.Map,TD_Find_Lib.SearchListType)">
+            <summary>
+            Gathers and filters candidate things on the specified map matching the target list type.
+            </summary>
+            <param name="searchMap">The map to search.</param>
+            <param name="searchListType">The composite list type flags.</param>
+            <returns>A list of matching things.</returns>
+            <remarks>
+            Conforms to Open/Closed Principle (OCP) by delegating candidate collection to <see cref="P:TD_Find_Lib.ThingSourceDispatcher.Instance"/>.
+            </remarks>
+        </member>
+        <member name="T:TD_Find_Lib.AllThingsSourceProvider">
+            <summary>
+            Provides candidate things for broad map-wide searches (<see cref="F:TD_Find_Lib.SearchListType.All"/> and <see cref="F:TD_Find_Lib.SearchListType.Selectable"/>).
+            </summary>
+        </member>
+        <member name="P:TD_Find_Lib.AllThingsSourceProvider.TargetType">
+            <inheritdoc />
+        </member>
+        <member name="M:TD_Find_Lib.AllThingsSourceProvider.IsApplicable(TD_Find_Lib.SearchListType)">
+            <inheritdoc />
+        </member>
+        <member name="M:TD_Find_Lib.AllThingsSourceProvider.GatherThings(Verse.Map,TD_Find_Lib.SearchListType,System.Collections.Generic.List{Verse.Thing},System.Boolean)">
+            <inheritdoc />
+        </member>
+        <member name="T:TD_Find_Lib.BuildingSourceProvider">
+            <summary>
+            Provides artificial building candidate things for <see cref="F:TD_Find_Lib.SearchListType.Buildings"/>.
+            </summary>
+        </member>
+        <member name="P:TD_Find_Lib.BuildingSourceProvider.TargetType">
+            <inheritdoc />
+        </member>
+        <member name="M:TD_Find_Lib.BuildingSourceProvider.IsApplicable(TD_Find_Lib.SearchListType)">
+            <inheritdoc />
+        </member>
+        <member name="M:TD_Find_Lib.BuildingSourceProvider.GatherThings(Verse.Map,TD_Find_Lib.SearchListType,System.Collections.Generic.List{Verse.Thing},System.Boolean)">
+            <inheritdoc />
+        </member>
+        <member name="T:TD_Find_Lib.InventorySourceProvider">
+            <summary>
+            Gathers candidate things located inside inventory holders (<see cref="F:TD_Find_Lib.SearchListType.Inventory"/>,
+            <see cref="F:TD_Find_Lib.SearchListType.All"/>, or <see cref="F:TD_Find_Lib.SearchListType.Selectable"/>).
+            </summary>
+        </member>
+        <member name="P:TD_Find_Lib.InventorySourceProvider.TargetType">
+            <inheritdoc />
+        </member>
+        <member name="M:TD_Find_Lib.InventorySourceProvider.IsApplicable(TD_Find_Lib.SearchListType)">
+            <inheritdoc />
+        </member>
+        <member name="M:TD_Find_Lib.InventorySourceProvider.GatherThings(Verse.Map,TD_Find_Lib.SearchListType,System.Collections.Generic.List{Verse.Thing},System.Boolean)">
+            <inheritdoc />
+        </member>
+        <member name="T:TD_Find_Lib.ItemJunkSourceProvider">
+            <summary>
+            Provides item and junk candidate things for <see cref="F:TD_Find_Lib.SearchListType.Items"/> and <see cref="F:TD_Find_Lib.SearchListType.Junk"/>.
+            </summary>
+        </member>
+        <member name="P:TD_Find_Lib.ItemJunkSourceProvider.TargetType">
+            <inheritdoc />
+        </member>
+        <member name="M:TD_Find_Lib.ItemJunkSourceProvider.IsApplicable(TD_Find_Lib.SearchListType)">
+            <inheritdoc />
+        </member>
+        <member name="M:TD_Find_Lib.ItemJunkSourceProvider.GatherThings(Verse.Map,TD_Find_Lib.SearchListType,System.Collections.Generic.List{Verse.Thing},System.Boolean)">
+            <inheritdoc />
+        </member>
+        <member name="T:TD_Find_Lib.IThingSourceProvider">
+            <summary>
+            Represents an extensible strategy for gathering candidate <see cref="T:Verse.Thing"/>s from a <see cref="T:Verse.Map"/>
+            matching a specific category in <see cref="T:TD_Find_Lib.SearchListType"/>.
+            </summary>
+        </member>
+        <member name="T:TD_Find_Lib.NaturalSourceProvider">
+            <summary>
+            Provides natural candidate things (e.g. rubble rock) for <see cref="F:TD_Find_Lib.SearchListType.Natural"/>.
+            </summary>
+        </member>
+        <member name="P:TD_Find_Lib.NaturalSourceProvider.TargetType">
+            <inheritdoc />
+        </member>
+        <member name="M:TD_Find_Lib.NaturalSourceProvider.IsApplicable(TD_Find_Lib.SearchListType)">
+            <inheritdoc />
+        </member>
+        <member name="M:TD_Find_Lib.NaturalSourceProvider.GatherThings(Verse.Map,TD_Find_Lib.SearchListType,System.Collections.Generic.List{Verse.Thing},System.Boolean)">
+            <inheritdoc />
+        </member>
+        <member name="T:TD_Find_Lib.PawnSourceProvider">
+            <summary>
+            Provides pawn candidate things for <see cref="F:TD_Find_Lib.SearchListType.Everyone"/>.
+            </summary>
+        </member>
+        <member name="P:TD_Find_Lib.PawnSourceProvider.TargetType">
+            <inheritdoc />
+        </member>
+        <member name="M:TD_Find_Lib.PawnSourceProvider.IsApplicable(TD_Find_Lib.SearchListType)">
+            <inheritdoc />
+        </member>
+        <member name="M:TD_Find_Lib.PawnSourceProvider.GatherThings(Verse.Map,TD_Find_Lib.SearchListType,System.Collections.Generic.List{Verse.Thing},System.Boolean)">
+            <inheritdoc />
+        </member>
+        <member name="T:TD_Find_Lib.PlantSourceProvider">
+            <summary>
+            Provides plant candidate things for <see cref="F:TD_Find_Lib.SearchListType.Plants"/>.
+            </summary>
+        </member>
+        <member name="P:TD_Find_Lib.PlantSourceProvider.TargetType">
+            <inheritdoc />
+        </member>
+        <member name="M:TD_Find_Lib.PlantSourceProvider.IsApplicable(TD_Find_Lib.SearchListType)">
+            <inheritdoc />
+        </member>
+        <member name="M:TD_Find_Lib.PlantSourceProvider.GatherThings(Verse.Map,TD_Find_Lib.SearchListType,System.Collections.Generic.List{Verse.Thing},System.Boolean)">
+            <inheritdoc />
+        </member>
+        <member name="T:TD_Find_Lib.SpecialListSourceProvider">
+            <summary>
+            Provides things from special lister categories (<see cref="F:TD_Find_Lib.SearchListType.Haulables"/>,
+            <see cref="F:TD_Find_Lib.SearchListType.Mergables"/>, and <see cref="F:TD_Find_Lib.SearchListType.FilthInHomeArea"/>).
+            </summary>
+        </member>
+        <member name="P:TD_Find_Lib.SpecialListSourceProvider.TargetType">
+            <inheritdoc />
+        </member>
+        <member name="M:TD_Find_Lib.SpecialListSourceProvider.IsApplicable(TD_Find_Lib.SearchListType)">
+            <inheritdoc />
+        </member>
+        <member name="M:TD_Find_Lib.SpecialListSourceProvider.GatherThings(Verse.Map,TD_Find_Lib.SearchListType,System.Collections.Generic.List{Verse.Thing},System.Boolean)">
+            <inheritdoc />
+        </member>
+        <member name="T:TD_Find_Lib.ThingSourceDispatcher">
+            <summary>
+            Coordinates the execution of registered <see cref="T:TD_Find_Lib.IThingSourceProvider"/> strategies.
+            Delegates thread-safe provider registration and dispatch to <see cref="T:TD_Find_Lib.SourceDispatcherCore`3"/>.
+            </summary>
+        </member>
+        <member name="P:TD_Find_Lib.ThingSourceDispatcher.Instance">
+            <summary>
+            Gets the singleton instance of <see cref="T:TD_Find_Lib.ThingSourceDispatcher"/>.
+            </summary>
+        </member>
+        <member name="M:TD_Find_Lib.ThingSourceDispatcher.CreateDefault">
+            <summary>
+            Creates the default dispatcher configured with all standard providers.
+            </summary>
+        </member>
+        <member name="T:TD_Find_Lib.ThingSourceGatherUtility">
+            <summary>
+            Utility methods providing high-performance, single-pass, allocation-free candidate gathering for <see cref="T:TD_Find_Lib.IThingSourceProvider"/>.
+            Delegates filtering logic to <see cref="T:TD_Find_Lib.GatherFilterCore"/>.
+            </summary>
+        </member>
+        <member name="M:TD_Find_Lib.ThingSourceGatherUtility.HasValidListerThings(Verse.Map)">
+            <summary>
+            Determines whether the specified map is non-null and has an initialized <see cref="F:Verse.Map.listerThings"/>.
+            </summary>
+        </member>
+        <member name="M:TD_Find_Lib.ThingSourceGatherUtility.AppendFiltered(System.Collections.Generic.List{Verse.Thing},System.Collections.Generic.List{Verse.Thing},Verse.Map,System.Boolean,System.Predicate{Verse.Thing})">
+            <summary>
+            Appends items from a source list to a target list, applying visibility (fog check) and optional predicate filters in a single pass.
+            </summary>
+        </member>
+        <member name="M:TD_Find_Lib.ThingSourceGatherUtility.AppendFiltered(System.Collections.Generic.IEnumerable{Verse.Thing},System.Collections.Generic.List{Verse.Thing},Verse.Map,System.Boolean,System.Predicate{Verse.Thing})">
+            <summary>
+            Appends items from an <see cref="T:System.Collections.Generic.IEnumerable`1"/> to a target list, applying visibility and predicate filters in a single pass.
+            </summary>
+        </member>
+        <member name="T:TD_Find_Lib.TutorialNotificationService">
+            <summary>
+            Service responsible for managing user onboarding and tutorial notifications.
+            </summary>
+            <remarks>
+            Adheres to the Single Responsibility Principle (SRP) by decoupling UI popup alerts
+            from core data model constructors and query factories.
+            </remarks>
+        </member>
+        <member name="M:TD_Find_Lib.TutorialNotificationService.CheckAndShowListingTutorial">
+            <summary>
+            Displays the forced tutorial message regarding search listing scopes if not previously dismissed.
+            </summary>
+        </member>
+        <member name="M:TD_Find_Lib.TutorialNotificationService.CheckAndShowCustomQueryWarning">
+            <summary>
+            Displays the warning dialog when creating a custom query if not previously dismissed.
+            </summary>
+        </member>
+        <member name="T:TD_Find_Lib.Dialog_ChooseThingDef">
+            <summary>
+            Searchable dialog window allowing players to select a <see cref="T:Verse.ThingDef"/> from a high-performance,
+            virtual-scrolled list rather than traversing hierarchical nested category menus.
+            Engineered to eliminate UI lag, GC allocations, and frame drops even with tens of thousands of mod items.
+            </summary>
+        </member>
+        <member name="M:TD_Find_Lib.Dialog_ChooseThingDef.#ctor(Verse.ThingDef,System.Action{Verse.ThingDef},System.Func{System.Collections.Generic.IEnumerable{Verse.ThingDef}},System.Func{System.Collections.Generic.IEnumerable{Verse.ThingDef}},System.Boolean,System.String,System.String,System.Action{System.String})">
+            <summary>
+            Initializes a new instance of the <see cref="T:TD_Find_Lib.Dialog_ChooseThingDef"/> class.
+            </summary>
+            <param name="currentSel">The currently selected <see cref="T:Verse.ThingDef"/>.</param>
+            <param name="onChosen">Callback executed when an item is confirmed.</param>
+            <param name="allOptionsGetter">Delegate returning all possible defs.</param>
+            <param name="availableOptionsGetter">Optional delegate returning only defs currently available in the game.</param>
+            <param name="forceAll">Whether to start with the full list instead of available-only.</param>
+            <param name="title">Optional window title.</param>
+            <param name="currentCategorySel">The currently selected category key when a category "(Any)" option is active.</param>
+            <param name="onCategoryChosen">Optional callback executed when a category "(Any)" option is confirmed.</param>
+        </member>
+        <member name="M:TD_Find_Lib.Dialog_ChooseThingDef.PreOpen">
+            <summary>
+            Pre-populates the base candidate list and applies initial filtering.
+            </summary>
+        </member>
+        <member name="M:TD_Find_Lib.Dialog_ChooseThingDef.DoWindowContents(UnityEngine.Rect)">
+            <summary>
+            Renders the search window content.
+            Employs viewport culling (virtual scrolling) to guarantee O(1) GUI rendering overhead.
+            </summary>
+            <param name="inRect">The client drawing boundary.</param>
+        </member>
+        <member name="M:TD_Find_Lib.Dialog_ChooseThingDef.UpdateFilteredList(System.Boolean)">
+            <summary>
+            Updates the filtered candidates list according to the search query and option toggles.
+            Leverages incremental search optimization to prune previous matches when narrowing terms.
+            </summary>
+        </member>
+        <member name="T:TD_Find_Lib.IntRangeUB">
+            <summary>
+            Represents an integer range that supports unbounded minimum and maximum semantics.
+            </summary>
+            <remarks>
+            When the selected range includes the absolute boundaries, values beyond those boundaries
+            are treated as inclusive ("or lower" / "or higher").
+            </remarks>
+        </member>
+        <member name="F:TD_Find_Lib.IntRangeUB.range">
+            <summary>The currently selected integer range.</summary>
+        </member>
+        <member name="F:TD_Find_Lib.IntRangeUB.absRange">
+            <summary>The absolute maximum and minimum limits allowed.</summary>
+        </member>
+        <member name="M:TD_Find_Lib.IntRangeUB.#ctor(System.Int32,System.Int32)">
+            <summary>
+            Initializes a new instance with the specified bounds.
+            </summary>
+            <param name="min">The absolute and selected minimum.</param>
+            <param name="max">The absolute and selected maximum.</param>
+        </member>
+        <member name="M:TD_Find_Lib.IntRangeUB.#ctor(System.Int32,System.Int32,System.Int32,System.Int32)">
+            <summary>
+            Initializes a new instance with explicit absolute and selected ranges.
+            </summary>
+            <param name="absMin">The absolute minimum boundary.</param>
+            <param name="absMax">The absolute maximum boundary.</param>
+            <param name="selMin">The selected minimum value.</param>
+            <param name="selMax">The selected maximum value.</param>
+        </member>
+        <member name="M:TD_Find_Lib.IntRangeUB.#ctor(Verse.IntRange)">
+            <summary>
+            Initializes a new instance from an existing <see cref="T:Verse.IntRange"/>.
+            </summary>
+            <param name="range">The integer range.</param>
+        </member>
+        <member name="M:TD_Find_Lib.IntRangeUB.#ctor(Verse.IntRange,Verse.IntRange)">
+            <summary>
+            Initializes a new instance from absolute and selected <see cref="T:Verse.IntRange"/> instances.
+            </summary>
+            <param name="absRange">The absolute boundary range.</param>
+            <param name="selRange">The selected value range.</param>
+        </member>
+        <member name="P:TD_Find_Lib.IntRangeUB.min">
+            <summary>Gets or sets the selected minimum value.</summary>
+        </member>
+        <member name="P:TD_Find_Lib.IntRangeUB.max">
+            <summary>Gets or sets the selected maximum value.</summary>
+        </member>
+        <member name="M:TD_Find_Lib.IntRangeUB.Includes(System.Int32)">
+            <summary>
+            Determines whether the specified integer value falls within the unbounded range.
+            </summary>
+            <param name="val">The integer value to evaluate.</param>
+            <returns><c>true</c> if included; otherwise, <c>false</c>.</returns>
+        </member>
+        <member name="T:TD_Find_Lib.FloatRangeUB">
+            <summary>
+            Represents a floating-point range that supports unbounded minimum and maximum semantics.
+            </summary>
+        </member>
+        <member name="F:TD_Find_Lib.FloatRangeUB.range">
+            <summary>The currently selected float range.</summary>
+        </member>
+        <member name="F:TD_Find_Lib.FloatRangeUB.absRange">
+            <summary>The absolute maximum and minimum limits allowed.</summary>
+        </member>
+        <member name="M:TD_Find_Lib.FloatRangeUB.#ctor(System.Single,System.Single)">
+            <summary>
+            Initializes a new instance with the specified bounds.
+            </summary>
+            <param name="min">The absolute and selected minimum.</param>
+            <param name="max">The absolute and selected maximum.</param>
+        </member>
+        <member name="M:TD_Find_Lib.FloatRangeUB.#ctor(System.Single,System.Single,System.Single,System.Single)">
+            <summary>
+            Initializes a new instance with explicit absolute and selected ranges.
+            </summary>
+            <param name="absMin">The absolute minimum boundary.</param>
+            <param name="absMax">The absolute maximum boundary.</param>
+            <param name="selMin">The selected minimum value.</param>
+            <param name="selMax">The selected maximum value.</param>
+        </member>
+        <member name="M:TD_Find_Lib.FloatRangeUB.#ctor(Verse.FloatRange)">
+            <summary>
+            Initializes a new instance from an existing <see cref="T:Verse.FloatRange"/>.
+            </summary>
+            <param name="range">The float range.</param>
+        </member>
+        <member name="M:TD_Find_Lib.FloatRangeUB.#ctor(Verse.FloatRange,Verse.FloatRange)">
+            <summary>
+            Initializes a new instance from absolute and selected <see cref="T:Verse.FloatRange"/> instances.
+            </summary>
+            <param name="absRange">The absolute boundary range.</param>
+            <param name="selRange">The selected value range.</param>
+        </member>
+        <member name="P:TD_Find_Lib.FloatRangeUB.min">
+            <summary>Gets or sets the selected minimum value.</summary>
+        </member>
+        <member name="P:TD_Find_Lib.FloatRangeUB.max">
+            <summary>Gets or sets the selected maximum value.</summary>
+        </member>
+        <member name="M:TD_Find_Lib.FloatRangeUB.Includes(System.Single)">
+            <summary>
+            Determines whether the specified float value falls within the unbounded range.
+            </summary>
+            <param name="val">The float value to evaluate.</param>
+            <returns><c>true</c> if included; otherwise, <c>false</c>.</returns>
+        </member>
+        <member name="T:TD_Find_Lib.RimWorldConfirmationDialogService">
+            <summary>
+            Default RimWorld implementation of <see cref="T:TD_Find_Lib.IConfirmationDialogService"/> using <see cref="T:Verse.Dialog_MessageBox"/>.
+            </summary>
+        </member>
+        <member name="M:TD_Find_Lib.RimWorldConfirmationDialogService.ConfirmOverwriteOrCopy(System.String,System.Action,System.Action)">
+            <summary>
+            Displays a <see cref="T:Verse.Dialog_MessageBox"/> on the <see cref="P:Verse.Find.WindowStack"/>.
+            </summary>
+            <param name="searchName">The name of the conflicting search.</param>
+            <param name="onOverwrite">Callback invoked when the user confirms overwriting.</param>
+            <param name="onSaveCopy">Callback invoked when the user chooses to save as a copy.</param>
+        </member>
+        <member name="T:TD_Find_Lib.ThingSearchCandidate">
+            <summary>
+            Represents a pre-processed search candidate for a <see cref="T:Verse.ThingDef"/> or a category "(Any)" option,
+            inheriting core normalized search and priority matching from <see cref="T:TD_Find_Lib.SearchCandidateEntry"/>.
+            </summary>
+        </member>
+        <member name="P:TD_Find_Lib.ThingSearchCandidate.Def">
+            <summary>
+            Gets the underlying <see cref="T:Verse.ThingDef"/>, or <c>null</c> when this candidate represents a category "(Any)" option.
+            </summary>
+        </member>
+        <member name="M:TD_Find_Lib.ThingSearchCandidate.#ctor(Verse.ThingDef)">
+            <summary>
+            Initializes a new instance of the <see cref="T:TD_Find_Lib.ThingSearchCandidate"/> class for a <see cref="T:Verse.ThingDef"/>.
+            </summary>
+        </member>
+        <member name="M:TD_Find_Lib.ThingSearchCandidate.#ctor(System.String,System.String)">
+            <summary>
+            Initializes a new instance of the <see cref="T:TD_Find_Lib.ThingSearchCandidate"/> class for a category "(Any)" option.
+            </summary>
+        </member>
+        <member name="T:TD_Find_Lib.ThingDefSearchCache">
+            <summary>
+            Thread-safe caching service managing <see cref="T:TD_Find_Lib.ThingSearchCandidate"/> instances via <see cref="T:TD_Find_Lib.SearchCandidateCacheCore`2"/>.
+            </summary>
+        </member>
+        <member name="M:TD_Find_Lib.ThingDefSearchCache.GetOrCreate(Verse.ThingDef)">
+            <summary>Retrieves an existing <see cref="T:TD_Find_Lib.ThingSearchCandidate"/> or creates and caches a new one.</summary>
+        </member>
+        <member name="M:TD_Find_Lib.ThingDefSearchCache.GetOrCreateCategory(System.String,System.String)">
+            <summary>Retrieves an existing category "(Any)" <see cref="T:TD_Find_Lib.ThingSearchCandidate"/> or creates and caches a new one.</summary>
+        </member>
+        <member name="M:TD_Find_Lib.ThingDefSearchCache.GetCandidates(System.Collections.Generic.IEnumerable{Verse.ThingDef})">
+            <summary>Transforms <paramref name="defs"/> into valid cached <see cref="T:TD_Find_Lib.ThingSearchCandidate"/> instances.</summary>
+        </member>
+        <member name="M:TD_Find_Lib.ThingDefSearchCache.GetCategoryCandidates(System.Collections.Generic.IEnumerable{TD_Find_Lib.ThingSearchCandidate},System.String)">
+            <summary>Extracts unique category "(Any)" candidates from <paramref name="defCandidates"/>.</summary>
+        </member>
+        <member name="M:TD_Find_Lib.ThingDefSearchCache.GetCandidatesWithCategories(System.Collections.Generic.IEnumerable{Verse.ThingDef},System.Boolean,System.String)">
+            <summary>Builds a sorted candidate list from <paramref name="defs"/>, optionally prepending category "(Any)" candidates.</summary>
+        </member>
+        <member name="M:TD_Find_Lib.ThingDefSearchCache.ClearCache">
+            <summary>Clears the candidate cache.</summary>
+        </member>
+        <member name="T:TD_Find_Lib.ThingDefSearchFilter">
+            <summary>
+            High-performance filtering utility delegating to <see cref="T:TD_Find_Lib.SearchCandidateFilterCore"/>.
+            </summary>
+        </member>
+        <member name="M:TD_Find_Lib.ThingDefSearchFilter.Filter(System.Collections.Generic.List{TD_Find_Lib.ThingSearchCandidate},System.String,System.Collections.Generic.List{TD_Find_Lib.ThingSearchCandidate})">
+            <summary>
+            Filters the candidate list according to <paramref name="filterText"/>, populating <paramref name="output"/>.
+            </summary>
+        </member>
+        <member name="T:TD_Find_Lib.UnitTests">
+            <summary>
+            Comprehensive unit test suite for verifying TD Find Lib components and SOLID refactoring.
+            </summary>
+        </member>
+        <member name="P:TD_Find_Lib.UnitTests.LogMessageAction">
+            <summary>
+            Action used to log normal diagnostic messages. Can be redirected by host or game.
+            </summary>
+        </member>
+        <member name="P:TD_Find_Lib.UnitTests.LogErrorAction">
+            <summary>
+            Action used to log error messages. Can be redirected by host or game.
+            </summary>
+        </member>
+        <member name="M:TD_Find_Lib.UnitTests.Run">
+            <summary>
+            Executes the full test suite.
+            </summary>
+        </member>
+        <member name="M:TD_Find_Lib.UnitTests.RunStandaloneTests">
+            <summary>
+            Executes pure logic unit tests that do not depend on the active RimWorld game loop.
+            </summary>
+        </member>
+        <member name="M:TD_Find_Lib.UnitTests.TestSearchTransferSourceMatcher">
+            <summary>
+            Tests <see cref="T:TD_Find_Lib.SearchTransferSourceMatcher"/> for accuracy and edge cases.
+            </summary>
+        </member>
+        <member name="M:TD_Find_Lib.UnitTests.TestThingSourceDispatcher">
+            <summary>
+            Tests <see cref="T:TD_Find_Lib.ThingSourceDispatcher"/> strategy registration and applicability.
+            </summary>
+        </member>
+        <!-- Badly formed XML comment ignored for member "M:TD_Find_Lib.UnitTests.TestSearchTransferRegistry" -->
+        <member name="M:TD_Find_Lib.UnitTests.TestSearchGroupWithMockConfirmation">
+            <summary>
+            Tests <see cref="T:TD_Find_Lib.SearchGroupBase`1"/> operations using a mock confirmation service.
+            </summary>
+        </member>
+        <member name="M:TD_Find_Lib.UnitTests.TestSearchParameters">
+            <summary>
+            Tests <see cref="T:TD_Find_Lib.SearchParameters"/> flag manipulation, normalization, and cloning.
+            </summary>
+        </member>
+        <member name="M:TD_Find_Lib.UnitTests.RunInGameTests">
+            <summary>
+            Executes in-game verification for query cloning and def factories.
+            </summary>
+        </member>
+    </members>
+</doc>

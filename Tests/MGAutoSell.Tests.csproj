@@ -27,6 +27,10 @@
             <HintPath>..\..\RimWorld-TDFindLib\1.7\Assemblies\TD_Find_Lib.dll</HintPath>
             <Private>true</Private>
         </Reference>
+        <Reference Include="TD_Find_Lib.Core" Condition="Exists('..\..\RimWorld-TDFindLib\1.7\Assemblies\TD_Find_Lib.Core.dll')">
+            <HintPath>..\..\RimWorld-TDFindLib\1.7\Assemblies\TD_Find_Lib.Core.dll</HintPath>
+            <Private>true</Private>
+        </Reference>
     </ItemGroup>
 
     <ItemGroup>
