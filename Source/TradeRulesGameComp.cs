@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Threading;
 using MGAutoSell.Caravans;
 using MGAutoSell.Filter;
 using MGAutoSell.Records;
@@ -29,10 +30,16 @@ namespace MGAutoSell
     /// </summary>
     public class TradeRulesGameComp : GameComponent
     {
+        private static volatile ITradeRouteCalculator _routeCalculator = TradeRouteCalculator.Instance;
+
         /// <summary>
         /// Gets or sets the <see cref="ITradeRouteCalculator"/> used to score and select shuttle trade routes.
         /// </summary>
-        public static ITradeRouteCalculator RouteCalculator { get; set; } = TradeRouteCalculator.Instance;
+        public static ITradeRouteCalculator RouteCalculator
+        {
+            get => _routeCalculator;
+            set => _routeCalculator = value;
+        }
 
         /// <summary>
         /// Ordered collection of user-defined trade rules.
@@ -69,9 +76,13 @@ namespace MGAutoSell
         /// </summary>
         public Dictionary<Map, TradeRoute> NextTradeRoute = [];
 
-        private readonly Queue<Map> cacheOrder = new();
-        private int tickWait => 2500 / Mathf.Max(SellCache.Count, 1);
+        private object _syncRoot;
+        private Queue<Map> _cacheOrder;
+        private HashSet<Map> _queuedMaps;
         private int nextTick = -1;
+
+        private object SyncRoot => LazyInitializer.EnsureInitialized(ref _syncRoot);
+        private int TickWait => 2500 / Mathf.Max(SellCache?.Count ?? 0, 1);
 
         /// <summary>
         /// Initializes a new instance of the <see cref="TradeRulesGameComp"/> class for the specified <paramref name="game"/>.
@@ -81,6 +92,8 @@ namespace MGAutoSell
         {
             tradeRules ??= new();
             traders ??= new();
+            _cacheOrder = new Queue<Map>();
+            _queuedMaps = new HashSet<Map>();
         }
 
         /// <summary>
@@ -94,8 +107,12 @@ namespace MGAutoSell
                 foreach (var map in Find.Maps)
                 {
                     var cache = CacheUtility.Cache(this, map, out _);
-                    SellCache[map] = cache;
-                    cacheOrder.Enqueue(map);
+                    lock (SyncRoot)
+                    {
+                        SellCache ??= [];
+                        SellCache[map] = cache;
+                        EnqueueMapLocked(map);
+                    }
                 }
             });
         }
@@ -108,15 +125,205 @@ namespace MGAutoSell
         /// <returns>The cached or freshly computed <see cref="ItemsToSell"/>.</returns>
         public ItemsToSell Fetch(Map map, bool refresh = false)
         {
-            if (!refresh && SellCache.TryGetValue(map, out var cache))
+            Pawn seller = null;
+            lock (SyncRoot)
             {
-                return cache;
+                if (!refresh && SellCache != null && SellCache.TryGetValue(map, out var existingCache))
+                {
+                    return existingCache;
+                }
+
+                SellerOverride?.TryGetValue(map, out seller);
             }
 
-            SellerOverride.TryGetValue(map, out var seller);
-            cache = CacheUtility.Cache(this, map, out _, seller);
-            SellCache[map] = cache;
+            var cache = CacheUtility.Cache(this, map, out _, seller);
+            lock (SyncRoot)
+            {
+                SellCache ??= [];
+                SellCache[map] = cache;
+                EnqueueMapLocked(map);
+            }
+
             return cache;
+        }
+
+        /// <summary>
+        /// Removes all cached state associated with a removed <paramref name="map"/> in a thread-safe manner.
+        /// </summary>
+        /// <param name="map">The map being removed from the game.</param>
+        public void RemoveMap(Map map)
+        {
+            if (map == null)
+            {
+                return;
+            }
+
+            lock (SyncRoot)
+            {
+                SellCache?.Remove(map);
+                SellerOverride?.Remove(map);
+                NextTradeRoute?.Remove(map);
+                _queuedMaps?.Remove(map);
+            }
+        }
+
+        /// <summary>
+        /// Records <paramref name="trader"/> as already traded in a thread-safe manner.
+        /// </summary>
+        /// <param name="trader">The trader to record.</param>
+        public void RecordTrader(ITrader trader)
+        {
+            if (trader == null)
+            {
+                return;
+            }
+
+            lock (SyncRoot)
+            {
+                traders ??= new();
+                traders.Add(trader);
+            }
+        }
+
+        /// <summary>
+        /// Determines whether <paramref name="trader"/> has already been traded with in a thread-safe manner.
+        /// </summary>
+        /// <param name="trader">The trader to check.</param>
+        /// <returns><c>true</c> if <paramref name="trader"/> is recorded; otherwise, <c>false</c>.</returns>
+        public bool ContainsTrader(ITrader trader)
+        {
+            if (trader == null)
+            {
+                return false;
+            }
+
+            lock (SyncRoot)
+            {
+                return traders != null && traders.Contains(trader);
+            }
+        }
+
+        /// <summary>
+        /// Removes <paramref name="trader"/> from the processed traders set in a thread-safe manner.
+        /// </summary>
+        /// <param name="trader">The trader to remove.</param>
+        public void RemoveTrader(ITrader trader)
+        {
+            if (trader == null)
+            {
+                return;
+            }
+
+            lock (SyncRoot)
+            {
+                traders?.Remove(trader);
+            }
+        }
+
+        /// <summary>
+        /// Sets or clears the negotiator override pawn for <paramref name="map"/> in a thread-safe manner.
+        /// </summary>
+        /// <param name="map">The target map.</param>
+        /// <param name="seller">The override pawn, or <c>null</c> to revert to automatic selection.</param>
+        public void SetSellerOverride(Map map, Pawn seller)
+        {
+            if (map == null)
+            {
+                return;
+            }
+
+            lock (SyncRoot)
+            {
+                SellerOverride ??= [];
+                if (seller != null)
+                {
+                    SellerOverride[map] = seller;
+                }
+                else
+                {
+                    SellerOverride.Remove(map);
+                }
+            }
+        }
+
+        /// <summary>
+        /// Attempts to retrieve the manual negotiator override pawn for <paramref name="map"/> in a thread-safe manner.
+        /// </summary>
+        /// <param name="map">The target map.</param>
+        /// <param name="seller">When this method returns <c>true</c>, contains the override pawn.</param>
+        /// <returns><c>true</c> if an override is configured for <paramref name="map"/>; otherwise, <c>false</c>.</returns>
+        public bool TryGetSellerOverride(Map map, out Pawn seller)
+        {
+            if (map == null)
+            {
+                seller = null;
+                return false;
+            }
+
+            lock (SyncRoot)
+            {
+                if (SellerOverride != null && SellerOverride.TryGetValue(map, out seller))
+                {
+                    return true;
+                }
+
+                seller = null;
+                return false;
+            }
+        }
+
+        /// <summary>
+        /// Removes <paramref name="pawn"/> from the tracked traders set and any per-map negotiator overrides in a thread-safe manner.
+        /// </summary>
+        /// <param name="pawn">The despawned pawn to clean up.</param>
+        public void CleanupPawn(Pawn pawn)
+        {
+            if (pawn == null)
+            {
+                return;
+            }
+
+            lock (SyncRoot)
+            {
+                traders?.Remove(pawn);
+                if (SellerOverride == null || SellerOverride.Count == 0)
+                {
+                    return;
+                }
+
+                List<Map> mapsToRemove = null;
+                foreach (var (map, overridePawn) in SellerOverride)
+                {
+                    if (ReferenceEquals(overridePawn, pawn))
+                    {
+                        mapsToRemove ??= [];
+                        mapsToRemove.Add(map);
+                    }
+                }
+
+                if (mapsToRemove != null)
+                {
+                    for (int i = 0; i < mapsToRemove.Count; i++)
+                    {
+                        SellerOverride.Remove(mapsToRemove[i]);
+                    }
+                }
+            }
+        }
+
+        private void EnqueueMapLocked(Map map)
+        {
+            if (map == null)
+            {
+                return;
+            }
+
+            _cacheOrder ??= new Queue<Map>();
+            _queuedMaps ??= new HashSet<Map>();
+            if (_queuedMaps.Add(map))
+            {
+                _cacheOrder.Enqueue(map);
+            }
         }
 
         /// <summary>
@@ -124,29 +331,41 @@ namespace MGAutoSell
         /// </summary>
         public override void GameComponentTick()
         {
-            if (nextTick > Find.TickManager.TicksGame)
-            {
-                return;
-            }
+            int currentTick = Find.TickManager.TicksGame;
+            Map map;
+            Pawn seller = null;
 
-            nextTick = Find.TickManager.TicksGame + tickWait;
-
-            if (cacheOrder.Count == 0)
+            lock (SyncRoot)
             {
-                return;
-            }
+                if (nextTick > currentTick)
+                {
+                    return;
+                }
 
-            var map = cacheOrder.Dequeue();
-            if (map == null)
-            {
-                return;
+                nextTick = currentTick + TickWait;
+
+                if (_cacheOrder == null || _cacheOrder.Count == 0)
+                {
+                    return;
+                }
+
+                map = _cacheOrder.Dequeue();
+                if (map == null || _queuedMaps == null || !_queuedMaps.Contains(map))
+                {
+                    return;
+                }
+
+                SellerOverride?.TryGetValue(map, out seller);
             }
 
             try
             {
-                SellerOverride.TryGetValue(map, out var seller);
                 var cache = CacheUtility.Cache(this, map, out _, seller);
-                SellCache[map] = cache;
+                lock (SyncRoot)
+                {
+                    SellCache ??= [];
+                    SellCache[map] = cache;
+                }
 
                 if (ModsConfig.OdysseyActive && Settings.FF_Shuttles)
                 {
@@ -156,13 +375,24 @@ namespace MGAutoSell
                     var tradeRoute = GetTradeRoute(shuttle, cache, comp);
                     if (tradeRoute != null)
                     {
-                        NextTradeRoute[map] = tradeRoute;
+                        lock (SyncRoot)
+                        {
+                            NextTradeRoute ??= [];
+                            NextTradeRoute[map] = tradeRoute;
+                        }
                     }
                 }
             }
             finally
             {
-                cacheOrder.Enqueue(map);
+                lock (SyncRoot)
+                {
+                    if (_queuedMaps != null && _queuedMaps.Contains(map))
+                    {
+                        _cacheOrder ??= new Queue<Map>();
+                        _cacheOrder.Enqueue(map);
+                    }
+                }
             }
         }
 
@@ -203,7 +433,7 @@ namespace MGAutoSell
                     return maxDistance;
                 },
                 settlementPredicate: settlement =>
-                    traders.Contains(settlement) ||
+                    ContainsTrader(settlement) ||
                     settlement.TradeCurrency == TradeCurrency.Favor ||
                     GetTraderSilverCount(settlement) < 200);
 
@@ -266,17 +496,20 @@ namespace MGAutoSell
         /// </summary>
         public override void ExposeData()
         {
-            traders?.RemoveWhere(static x => x is not ILoadReferenceable);
+            lock (SyncRoot)
+            {
+                traders?.RemoveWhere(static x => x is not ILoadReferenceable);
 
-            Scribe_Deep.Look(ref tradeRules, nameof(tradeRules));
-            Scribe_Collections.Look(ref traders, nameof(traders), LookMode.Reference);
+                Scribe_Deep.Look(ref tradeRules, nameof(tradeRules));
+                Scribe_Collections.Look(ref traders, nameof(traders), LookMode.Reference);
 
-            Scribe_Values.Look(ref autoTrade, nameof(autoTrade));
-            Scribe_Collections.Look(ref autoTraderIDs, nameof(autoTraderIDs));
+                Scribe_Values.Look(ref autoTrade, nameof(autoTrade));
+                Scribe_Collections.Look(ref autoTraderIDs, nameof(autoTraderIDs));
 
-            tradeRules ??= new();
-            traders ??= new();
-            autoTraderIDs ??= new();
+                tradeRules ??= new();
+                traders ??= new();
+                autoTraderIDs ??= new();
+            }
         }
     }
 }

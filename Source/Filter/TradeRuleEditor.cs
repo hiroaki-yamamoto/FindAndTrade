@@ -1,16 +1,19 @@
 ﻿using System;
 using System.Collections.Generic;
-using MGAutoSell.Extensions;
 using TD_Find_Lib;
 using UnityEngine;
 using Verse;
 
 namespace MGAutoSell.Filter
 {
+    /// <summary>
+    /// Revertable search editor sub-window for configuring a <see cref="TradeRule"/>'s filter queries and aggregation scope.
+    /// </summary>
     internal class TradeRuleEditor : SearchEditorRevertableWindow
     {
         private readonly TradeRule _tradeRule;
-        private static string _aggByDef = "MGAutoSell.AggByDef".Translate(), _aggByRule = "MGAutoSell.AggByRule".Translate();
+        private static readonly string _aggByDef = "MGAutoSell.AggByDef".Translate();
+        private static readonly string _aggByRule = "MGAutoSell.AggByRule".Translate();
 
         public TradeRuleEditor(TradeRule tradeRule) : base(tradeRule.Search, "Trade Rule")
         {
@@ -50,7 +53,7 @@ namespace MGAutoSell.Filter
                     {
                         var options = new List<FloatMenuOption>();
                         foreach (SearchListType searchListType in DebugSettings.godMode
-                                     ? Enum.GetValues(typeof(SearchListType))
+                                     ? Enum.GetValues<SearchListType>()
                                      : SearchListNormalTypes.normalTypes)
                         {
                             var type = searchListType;

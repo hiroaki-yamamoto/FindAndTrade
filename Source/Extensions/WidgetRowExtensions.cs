@@ -53,14 +53,7 @@ namespace MGAutoSell.Extensions
         /// <returns>The <see cref="Rect"/> occupied by the label.</returns>
         public static Rect LabelFast(this WidgetRow row, string text, string tooltip = null, float height = -1f)
         {
-            if (Mod.Settings.LabelSizeCache.TryGetValue(text, out var size))
-            {
-                return row.Label(text, size.x, tooltip, height);
-            }
-
-            size = Text.CalcSize(text);
-            Mod.Settings.LabelSizeCache.Add(text, size);
-
+            var size = Mod.Settings.GetOrAddLabelSize(text, Text.CalcSize);
             return row.Label(text, size.x, tooltip, height);
         }
     }

@@ -1,10 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
-using System.Linq;
-using System.Reflection;
 using System.Text;
-using HarmonyLib;
 using LudeonTK;
 using MGAutoSell.Extensions;
 using MGAutoSell.Filter;
@@ -56,13 +53,10 @@ namespace MGAutoSell
     [StaticConstructorOnStartup]
     public static class TradeDealProcessor
     {
-        private static readonly MethodInfo PropertySetter =
-            AccessTools.PropertySetter(typeof(Tradeable), nameof(Tradeable.CountToTransfer));
-
-        private static string _gray;
+        private static volatile string _gray;
         private static string Gray => _gray ??= SafeGetGrayHex();
 
-        private static string _spent, _earned, _bought, _sold;
+        private static volatile string _spent, _earned, _bought, _sold;
         private static string Spent => _spent ??= "MGAutoSell.Spent".Translate();
         private static string Earned => _earned ??= "MGAutoSell.Earned".Translate();
         private static string Bought => _bought ??= "MGAutoSell.Bought".Translate();
@@ -80,20 +74,36 @@ namespace MGAutoSell
             }
         }
 
+        private static volatile ITradeInventoryAggregator _inventoryAggregator = new TradeInventoryAggregator();
+        private static volatile ITradeOrderCalculator _orderCalculator = TradeOrderCalculator.Instance;
+        private static volatile ITradeBudgetNormalizer _budgetNormalizer = TradeBudgetNormalizer.Instance;
+
         /// <summary>
         /// Gets or sets the <see cref="ITradeInventoryAggregator"/> responsible for tracking item counts during trade sessions.
         /// </summary>
-        public static ITradeInventoryAggregator InventoryAggregator { get; set; } = new TradeInventoryAggregator();
+        public static ITradeInventoryAggregator InventoryAggregator
+        {
+            get => _inventoryAggregator;
+            set => _inventoryAggregator = value;
+        }
 
         /// <summary>
         /// Gets or sets the <see cref="ITradeOrderCalculator"/> responsible for calculating buy and sell quantities.
         /// </summary>
-        public static ITradeOrderCalculator OrderCalculator { get; set; } = TradeOrderCalculator.Instance;
+        public static ITradeOrderCalculator OrderCalculator
+        {
+            get => _orderCalculator;
+            set => _orderCalculator = value;
+        }
 
         /// <summary>
         /// Gets or sets the <see cref="ITradeBudgetNormalizer"/> responsible for trimming over-budget trade orders.
         /// </summary>
-        public static ITradeBudgetNormalizer BudgetNormalizer { get; set; } = TradeBudgetNormalizer.Instance;
+        public static ITradeBudgetNormalizer BudgetNormalizer
+        {
+            get => _budgetNormalizer;
+            set => _budgetNormalizer = value;
+        }
 
         /// <summary>
         /// Starts a grouped trading session across multiple traders (such as multiple passing orbital ships).
@@ -124,7 +134,19 @@ namespace MGAutoSell
         public static void DEBUG_DoTrade()
         {
             var pawns = Find.CurrentMap.mapPawns.PawnsInFaction(Faction.OfPlayer);
-            var socialPawn = pawns.MaxBy(static x => x.skills?.GetSkill(SkillDefOf.Social).Level);
+            Pawn socialPawn = null;
+            int bestSocial = int.MinValue;
+            for (int i = 0; i < pawns.Count; i++)
+            {
+                var candidate = pawns[i];
+                int level = candidate.skills?.GetSkill(SkillDefOf.Social)?.Level ?? int.MinValue;
+                if (socialPawn == null || level > bestSocial)
+                {
+                    socialPawn = candidate;
+                    bestSocial = level;
+                }
+            }
+
             var ships = Find.CurrentMap.passingShipManager.passingShips;
 
             StartGroupedTrading();
@@ -159,7 +181,7 @@ namespace MGAutoSell
             }
 
             var comp = Current.Game.GetComponent<TradeRulesGameComp>();
-            if (comp.traders.Contains(trader))
+            if (comp.ContainsTrader(trader))
             {
                 return;
             }
@@ -184,7 +206,7 @@ namespace MGAutoSell
             for (int i = 0; i < passingShips.Count; i++)
             {
                 if (passingShips[i] is TradeShip ship &&
-                    !comp.traders.Contains(ship) &&
+                    !comp.ContainsTrader(ship) &&
                     socialPawn.CanTradeWith(ship.Faction, ((ITrader)ship).TraderKind))
                 {
                     eligibleShips.Add(ship);
@@ -233,7 +255,7 @@ namespace MGAutoSell
             }
 
             var autoTrade = Current.Game.GetComponent<TradeRulesGameComp>();
-            if (autoTrade == null || !autoTrade.tradeRules.Any())
+            if (autoTrade?.tradeRules == null || autoTrade.tradeRules.Count == 0)
             {
                 return;
             }
@@ -261,7 +283,10 @@ namespace MGAutoSell
                     }
                 }
 
-                if (!tradeable.TraderWillTrade || tradeable.ThingDef == null)
+                if (!tradeable.TraderWillTrade ||
+                    tradeable.ThingDef == null ||
+                    ((tradeable.thingsColony == null || tradeable.thingsColony.Count == 0) &&
+                     (tradeable.thingsTrader == null || tradeable.thingsTrader.Count == 0)))
                 {
                     continue;
                 }
@@ -276,7 +301,7 @@ namespace MGAutoSell
 
             // Don't buy more medicine if there's literally heaps in the Hospital already...
             // Filter in O(N) using colonyTradeableThings HashSet instead of O(N * T) List.Remove.
-            var junkDesignations = BuildJunkSetForMap(map);
+            var junkDesignations = CacheUtility.BuildJunkDesignationSet(map);
             var allMapThings = map.listerThings.AllThings;
             var itemsOnMap = new List<Thing>();
             var playerFaction = Faction.OfPlayer;
@@ -303,10 +328,6 @@ namespace MGAutoSell
 
             var sellDictionary = new Dictionary<Tradeable, int>();
             var buyDictionary = new Dictionary<Tradeable, int>();
-
-            itemCache.RemoveAll(static x =>
-                (x.thingsColony == null || x.thingsColony.Count == 0) &&
-                (x.thingsTrader == null || x.thingsTrader.Count == 0));
 
             var pairings = new Dictionary<Tradeable, TradeRule>();
             bool scanEveryStack = Mod.Settings?.scanEveryStack ?? true;
@@ -506,16 +527,16 @@ namespace MGAutoSell
                 static m => m.def,
                 static m => m.stackCount,
                 coreContextMatcher,
-                static candidate => AddRuleLabelsToTradeUI.ExtraLabels.Remove(candidate),
+                static candidate => AddRuleLabelsToTradeUI.ExtraLabels.TryRemove(candidate, out _),
                 initializeRuleStockFromMatches);
         }
 
         /// <summary>
-        /// Sorts <paramref name="colonyList"/> in-place so that items designated as junk appear before non-junk items.
+        /// Partitions <paramref name="colonyList"/> in-place so that items designated as junk appear before non-junk items.
         /// </summary>
         /// <remarks>
-        /// Time Complexity: O(C log C) where C is the number of stacks in <paramref name="colonyList"/> (or O(1) when C &lt;= 1).
-        /// Space Complexity: O(1).
+        /// Time Complexity: O(C) where C is the number of stacks in <paramref name="colonyList"/> (or O(1) when C &lt;= 1).
+        /// Space Complexity: O(1) when already partitioned; O(C) worst case.
         /// </remarks>
         internal static void SortColonyThingsJunkFirst(List<Thing> colonyList, HashSet<Thing> junkDesignations)
         {
@@ -549,19 +570,16 @@ namespace MGAutoSell
                 static t => t.CountHeldBy(Transactor.Colony),
                 static t => t.CountHeldBy(Transactor.Trader),
                 stackMatcher,
-                (tradeable, matchedColonyStacks, matchedTraderStacks) =>
+                (tradeable, matchedColonyStacks, unmatchedColonyStacks, matchedTraderStacks, unmatchedTraderStacks) =>
                 {
-                    PartitionStacks(tradeable.thingsColony, stackMatcher, out _, out var unmatchedColonyStacks);
-                    PartitionStacks(tradeable.thingsTrader, stackMatcher, out _, out var unmatchedTraderStacks);
-
                     var claimedTradeable = tradeable is Tradeable_Pawn
                         ? new Tradeable_Pawn()
                         : new Tradeable();
-                    claimedTradeable.thingsColony = matchedColonyStacks ?? [];
-                    claimedTradeable.thingsTrader = matchedTraderStacks ?? [];
+                    claimedTradeable.thingsColony = matchedColonyStacks;
+                    claimedTradeable.thingsTrader = matchedTraderStacks;
 
-                    tradeable.thingsColony = unmatchedColonyStacks ?? [];
-                    tradeable.thingsTrader = unmatchedTraderStacks ?? [];
+                    tradeable.thingsColony = unmatchedColonyStacks;
+                    tradeable.thingsTrader = unmatchedTraderStacks;
 
                     if (!claimedTradeable.HasAnyThing || !tradeable.HasAnyThing)
                     {
@@ -655,27 +673,6 @@ namespace MGAutoSell
             TradeDealCore.PartitionStacks(source, predicate, out matched, out unmatched);
         }
 
-        private static HashSet<Thing> BuildJunkSetForMap(Map map)
-        {
-            var def = MGDesignatorDefOf.MGAutoSell;
-            var designations = def != null ? map?.designationManager?.SpawnedDesignationsOfDef(def) : null;
-            if (designations == null)
-            {
-                return null;
-            }
-
-            var set = new HashSet<Thing>();
-            foreach (var designation in designations)
-            {
-                if (designation.target.HasThing)
-                {
-                    set.Add(designation.target.Thing);
-                }
-            }
-
-            return set;
-        }
-
         private static void ExecuteSingleAutomatedTrade(
             ITrader trader,
             Pawn socialPawn,
@@ -693,7 +690,7 @@ namespace MGAutoSell
 
             if (recordTrader && comp != null)
             {
-                comp.traders.Add(trader);
+                comp.RecordTrader(trader);
             }
 
             int silver = deal.CurrencyTradeable.CountToTransfer;
@@ -731,9 +728,13 @@ namespace MGAutoSell
                 out sell);
         }
 
+        /// <summary>
+        /// Sets the transfer count on <paramref name="tradeable"/> directly via <see cref="Transferable.ForceTo(int)"/>
+        /// without reflection.
+        /// </summary>
         internal static void SetTradeCount(Tradeable tradeable, int count)
         {
-            PropertySetter.Invoke(tradeable, [count]);
+            tradeable?.ForceTo(count);
         }
 
         /// <summary>
@@ -763,23 +764,8 @@ namespace MGAutoSell
             string word = silver > 0 ? Earned : Spent;
             float absSilver = Math.Abs(silver);
 
-            string buySection = string.Empty;
-            if (buy.Count > 0)
-            {
-                var buyStringBuilder = new StringBuilder();
-                buyStringBuilder.AppendLine(Bought.Colorize(ColoredText.TipSectionTitleColor));
-                buyStringBuilder.AppendJoin("\n", buy.Select(static x => $"  {x.label} x{Math.Abs(x.count)}"));
-                buySection = buyStringBuilder.ToString();
-            }
-
-            string sellSection = string.Empty;
-            if (sell.Count > 0)
-            {
-                var sellStringBuilder = new StringBuilder();
-                sellStringBuilder.AppendLine(Sold.Colorize(ColoredText.TipSectionTitleColor));
-                sellStringBuilder.AppendJoin("\n", sell.Select(static x => $"  {x.label} x{Math.Abs(x.count)}"));
-                sellSection = sellStringBuilder.ToString();
-            }
+            string buySection = FormatTransferSection(Bought, buy);
+            string sellSection = FormatTransferSection(Sold, sell);
 
             string pawnName = pawn.Name.ToStringShort.Colorize(ColoredText.NameColor);
             var traderColor = (trader?.Faction?.PlayerRelationKind ?? FactionRelationKind.Neutral).GetColor();
@@ -801,6 +787,29 @@ namespace MGAutoSell
                 body,
                 LetterDefOf.PositiveEvent,
                 globalTargetInfo);
+        }
+
+        private static string FormatTransferSection(string title, IReadOnlyList<(string label, int count)> entries)
+        {
+            if (entries == null || entries.Count == 0)
+            {
+                return string.Empty;
+            }
+
+            var sb = new StringBuilder();
+            sb.AppendLine(title.Colorize(ColoredText.TipSectionTitleColor));
+            for (int i = 0; i < entries.Count; i++)
+            {
+                if (i > 0)
+                {
+                    sb.Append('\n');
+                }
+
+                var (label, count) = entries[i];
+                sb.Append("  ").Append(label).Append(" x").Append(Math.Abs(count));
+            }
+
+            return sb.ToString();
         }
     }
 }

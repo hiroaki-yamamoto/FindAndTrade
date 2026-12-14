@@ -1,9 +1,9 @@
 using System;
 using System.Collections.Generic;
+#if DEBUG
 using System.Diagnostics;
-using System.Linq;
 using HarmonyLib;
-using LudeonTK;
+#endif
 using MGAutoSell.Common;
 using MGAutoSell.Extensions;
 using MGAutoSell.Filter;
@@ -82,7 +82,7 @@ namespace MGAutoSell
             base.PreOpen();
             comp = Current.Game.GetComponent<TradeRulesGameComp>();
             var map = Find.CurrentMap;
-            if (map != null && comp.SellerOverride.TryGetValue(map, out var overridePawn))
+            if (comp.TryGetSellerOverride(map, out var overridePawn))
             {
                 SellerOverride = overridePawn;
             }
@@ -114,7 +114,23 @@ namespace MGAutoSell
 
             if (DateTimeOffset.Now.ToUnixTimeSeconds() > nextPerformance && ticks.Count > 0)
             {
-                previousRenderTime = $"{ticks.Min()}~{ticks.Max()} | {StatisticsUtility.Median(ticks)}";
+                long minTick = ticks[0];
+                long maxTick = ticks[0];
+                for (int i = 1; i < ticks.Count; i++)
+                {
+                    long sample = ticks[i];
+                    if (sample < minTick)
+                    {
+                        minTick = sample;
+                    }
+
+                    if (sample > maxTick)
+                    {
+                        maxTick = sample;
+                    }
+                }
+
+                previousRenderTime = $"{minTick}~{maxTick} | {StatisticsUtility.Median(ticks)}";
                 ticks.Clear();
                 nextPerformance = DateTimeOffset.Now.AddSeconds(1).ToUnixTimeSeconds();
             }
@@ -169,18 +185,7 @@ namespace MGAutoSell
                 newSeller =>
                 {
                     SellerOverride = newSeller;
-                    if (map != null)
-                    {
-                        if (newSeller != null)
-                        {
-                            comp.SellerOverride[map] = newSeller;
-                        }
-                        else
-                        {
-                            comp.SellerOverride.Remove(map);
-                        }
-                    }
-
+                    comp.SetSellerOverride(map, newSeller);
                     TryCacheItemsToSell(true);
                 });
 
@@ -444,8 +449,7 @@ namespace MGAutoSell
                 return;
             }
 
-            sellCache = CacheUtility.Cache(comp, map, out _, SellerOverride);
-            comp.SellCache[map] = sellCache;
+            sellCache = comp.Fetch(map, refresh: true);
             nextQuickCache = DateTime.UtcNow.AddSeconds(1).Ticks;
         }
 
@@ -487,7 +491,18 @@ namespace MGAutoSell
                     currentTab = WindowTab.Edit;
                 },
                 "MGAutoSell.NewTradeRule".Translate(),
-                name => comp.tradeRules.Any(x => name == x.Search.name)));
+                name =>
+                {
+                    for (int i = 0; i < comp.tradeRules.Count; i++)
+                    {
+                        if (name == comp.tradeRules[i].Search.name)
+                        {
+                            return true;
+                        }
+                    }
+
+                    return false;
+                }));
         }
 
         private protected virtual void DoReorderSearch(int from, int to)

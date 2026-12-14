@@ -254,5 +254,44 @@ namespace MGAutoSell.Tests
             MainTabWindow_FindAndTrade.ReorderList(listUp, from: 3, to: 1);
             CollectionAssert.AreEqual(new List<string> { "A", "D", "B", "C" }, listUp);
         }
+
+        [TestMethod]
+        public void ThreadSafety_SettingsLabelCacheExtraLabelsGameCompAndTradeRuleHash_HandleConcurrentAccess()
+        {
+            var settings = new Settings();
+            System.Threading.Tasks.Parallel.For(0, 200, i =>
+            {
+                string key = "Label_" + (i % 10);
+                var measured = settings.GetOrAddLabelSize(key, static s => new UnityEngine.Vector2(s.Length * 8f, 24f));
+                Assert.AreEqual(key.Length * 8f, measured.x);
+            });
+
+            var rule = new TradeRule { Import = 10, Export = 20 };
+            int expectedHash = rule.Hash;
+            System.Threading.Tasks.Parallel.For(0, 100, _ =>
+            {
+                Assert.AreEqual(expectedHash, rule.Hash);
+            });
+
+            var comp = TestHelper.CreateGameComp();
+            var map = TestHelper.CreateMap();
+            var pawn = TestHelper.CreatePawn(55);
+            comp.SellCache[map] = new ItemsToSell([], [], new ItemAndLabel<float>(0f, "$0"), null, []);
+            comp.SetSellerOverride(map, pawn);
+            Assert.IsTrue(comp.TryGetSellerOverride(map, out var storedOverride));
+            Assert.AreSame(pawn, storedOverride);
+
+            comp.RemoveMap(map);
+            Assert.IsFalse(comp.SellCache.ContainsKey(map));
+            Assert.IsFalse(comp.TryGetSellerOverride(map, out _));
+
+            System.Threading.Tasks.Parallel.For(0, 100, i =>
+            {
+                var p = TestHelper.CreatePawn(1000 + i);
+                comp.RecordTrader(p);
+                Assert.IsTrue(comp.ContainsTrader(p));
+                comp.RemoveTrader(p);
+            });
+        }
     }
 }

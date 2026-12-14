@@ -1,20 +1,19 @@
-﻿using System;
-using System.Collections.Generic;
-using System.Linq;
-using System.Text;
-using System.Threading.Tasks;
-using RimWorld;
-using RimWorld.Planet;
-using Verse;
+﻿using Verse;
 
 namespace MGAutoSell.Caravans
 {
+    /// <summary>
+    /// Map component that registers newly generated maps into <see cref="TradeRulesGameComp"/>
+    /// and cleans up cached map state when a map is removed.
+    /// </summary>
     public class MapCacheTracker(Map map) : MapComponent(map)
     {
-        public override void MapRemoved() => 
-            Current.Game.GetComponent<TradeRulesGameComp>().SellCache.Remove(map);
+        /// <inheritdoc />
+        public override void MapRemoved() =>
+            Current.Game?.GetComponent<TradeRulesGameComp>()?.RemoveMap(map);
 
-        public override void MapGenerated() => 
-            Current.Game.GetComponent<TradeRulesGameComp>().Fetch(map);
+        /// <inheritdoc />
+        public override void MapGenerated() =>
+            Current.Game?.GetComponent<TradeRulesGameComp>()?.Fetch(map);
     }
 }

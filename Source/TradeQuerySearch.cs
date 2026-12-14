@@ -1,5 +1,4 @@
 using System.Collections.Generic;
-using System.Linq;
 using JetBrains.Annotations;
 using MGAutoSell.Query;
 using TD_Find_Lib;
@@ -8,8 +7,8 @@ using Verse;
 namespace MGAutoSell
 {
     /// <summary>
-    /// Extends <see cref="QuerySearch"/> with cached <see cref="ITradeQuery"/> evaluation for trade-specific conditions
-    /// such as price type, price amount, trader kind, and orbital trader status.
+    /// Extends <see cref="QuerySearch"/> with thread-safe cached <see cref="ITradeQuery"/> evaluation for trade-specific
+    /// conditions such as price type, price amount, trader kind, and orbital trader status.
     /// </summary>
     public class TradeQuerySearch : QuerySearch
     {
@@ -19,14 +18,26 @@ namespace MGAutoSell
         public List<ThingDef> AllItems;
 
         [CanBeNull]
-        private ITradeQuery[] _tradeQueries;
+        private volatile ITradeQuery[] _tradeQueries;
 
         /// <summary>
         /// Gets the cached array of <see cref="ITradeQuery"/> children configured in this search.
         /// </summary>
-        public ITradeQuery[] TradeQueries => _tradeQueries ??= children?.queries?
-            .OfType<ITradeQuery>()
-            .ToArray() ?? [];
+        public ITradeQuery[] TradeQueries
+        {
+            get
+            {
+                var cached = _tradeQueries;
+                if (cached != null)
+                {
+                    return cached;
+                }
+
+                cached = ExtractTradeQueries(children?.queries);
+                _tradeQueries = cached;
+                return cached;
+            }
+        }
 
         /// <summary>
         /// Initializes a new instance of the <see cref="TradeQuerySearch"/> class.
@@ -54,16 +65,32 @@ namespace MGAutoSell
         /// <returns><c>true</c> if the trade context satisfies the configured queries; otherwise, <c>false</c>.</returns>
         public bool AppliesTo(TradeContext context)
         {
-            _tradeQueries ??= children?.queries?
-                .OfType<ITradeQuery>()
-                .ToArray() ?? [];
-
             return TradeQueryEvaluator.EvaluateTradeQueries(
                 TradeQueries,
                 MatchAllQueries,
                 Children?.anyMin ?? 1,
                 static x => (x as ThingQuery)?.Enabled is not false,
                 x => x.AppliesDirectlyTo(context));
+        }
+
+        private static ITradeQuery[] ExtractTradeQueries(IReadOnlyList<ThingQuery> queries)
+        {
+            if (queries == null || queries.Count == 0)
+            {
+                return [];
+            }
+
+            List<ITradeQuery> matched = null;
+            for (int i = 0; i < queries.Count; i++)
+            {
+                if (queries[i] is ITradeQuery tradeQuery)
+                {
+                    matched ??= [];
+                    matched.Add(tradeQuery);
+                }
+            }
+
+            return matched is { Count: > 0 } ? [.. matched] : [];
         }
     }
 }

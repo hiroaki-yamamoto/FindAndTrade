@@ -55,11 +55,12 @@ namespace MGAutoSell.Processing
         }
 
         /// <summary>
-        /// Sorts <paramref name="items"/> in-place so items matching <paramref name="isJunk"/> appear first.
+        /// Partitions <paramref name="items"/> in-place so items matching <paramref name="isJunk"/> appear first
+        /// while preserving relative order within both partitions.
         /// </summary>
         /// <remarks>
-        /// Time Complexity: O(C log C) where C is the number of stacks (O(1) when C &lt;= 1).
-        /// Space Complexity: O(1).
+        /// Time Complexity: O(C) single pass where C is the number of stacks, evaluating <paramref name="isJunk"/> once per item.
+        /// Space Complexity: O(1) when already partitioned (e.g., no junk items); O(C) worst-case for non-junk buffer.
         /// </remarks>
         public static void SortJunkFirst<T>(List<T> items, Func<T, bool> isJunk)
         {
@@ -68,12 +69,37 @@ namespace MGAutoSell.Processing
                 return;
             }
 
-            items.Sort((a, b) =>
+            int junkWriteIndex = 0;
+            List<T> nonJunk = null;
+
+            for (int i = 0; i < items.Count; i++)
             {
-                bool aNotJunk = !isJunk(a);
-                bool bNotJunk = !isJunk(b);
-                return aNotJunk.CompareTo(bNotJunk);
-            });
+                var current = items[i];
+                if (isJunk(current))
+                {
+                    if (nonJunk != null)
+                    {
+                        items[junkWriteIndex] = current;
+                    }
+
+                    junkWriteIndex++;
+                }
+                else
+                {
+                    nonJunk ??= new List<T>(items.Count - i);
+                    nonJunk.Add(current);
+                }
+            }
+
+            if (nonJunk == null || junkWriteIndex == 0)
+            {
+                return;
+            }
+
+            for (int i = 0; i < nonJunk.Count; i++)
+            {
+                items[junkWriteIndex + i] = nonJunk[i];
+            }
         }
 
         /// <summary>
@@ -185,6 +211,44 @@ namespace MGAutoSell.Processing
             Action<TTradeable> onClaimedLabel)
             where TTradeable : class
         {
+            return CollectEntriesByScanningStacks(
+                itemCache,
+                isCurrency,
+                hasExtraLabel,
+                getColonyStacks,
+                getTraderStacks,
+                getDef,
+                getColonyCount,
+                getTraderCount,
+                stackMatcher,
+                splitTradeable == null
+                    ? null
+                    : (tradeable, matchedColony, _, matchedTrader, _) => splitTradeable(tradeable, matchedColony, matchedTrader),
+                onClaimedLabel);
+        }
+
+        /// <summary>
+        /// Collects matching trade entries by inspecting every colony and trader stack in a single pass per stack
+        /// and supplying both matched and unmatched partitions to <paramref name="splitTradeable"/>.
+        /// </summary>
+        /// <remarks>
+        /// Time Complexity: O(S) where S is the total number of stacks across <paramref name="itemCache"/>, evaluating
+        /// <paramref name="stackMatcher"/> at most once per stack.
+        /// </remarks>
+        public static List<TradeEntryCore<TTradeable, TDef>> CollectEntriesByScanningStacks<TTradeable, TThing, TDef>(
+            IReadOnlyList<TTradeable> itemCache,
+            Func<TTradeable, bool> isCurrency,
+            Func<TTradeable, bool> hasExtraLabel,
+            Func<TTradeable, IReadOnlyList<TThing>> getColonyStacks,
+            Func<TTradeable, IReadOnlyList<TThing>> getTraderStacks,
+            Func<TTradeable, TDef> getDef,
+            Func<TTradeable, int> getColonyCount,
+            Func<TTradeable, int> getTraderCount,
+            Func<TThing, bool> stackMatcher,
+            Func<TTradeable, List<TThing>, List<TThing>, List<TThing>, List<TThing>, TTradeable> splitTradeable,
+            Action<TTradeable> onClaimedLabel)
+            where TTradeable : class
+        {
             var items = new List<TradeEntryCore<TTradeable, TDef>>();
             if (itemCache == null || stackMatcher == null)
             {
@@ -223,7 +287,12 @@ namespace MGAutoSell.Processing
                 }
                 else
                 {
-                    var claimedTradeable = splitTradeable(tradeable, matchedColonyStacks ?? [], matchedTraderStacks ?? []);
+                    var claimedTradeable = splitTradeable(
+                        tradeable,
+                        matchedColonyStacks ?? [],
+                        unmatchedColonyStacks ?? [],
+                        matchedTraderStacks ?? [],
+                        unmatchedTraderStacks ?? []);
                     onClaimedLabel?.Invoke(claimedTradeable);
                     items.Add(new TradeEntryCore<TTradeable, TDef>(
                         claimedTradeable,
@@ -438,38 +507,31 @@ namespace MGAutoSell.Processing
                 }
             }
 
+            var soldOrBoughtTradeables = new HashSet<TTradeable>(sellOrders.Count + buyOrders.Count, ReferenceEqualityComparer.Instance);
+            for (int s = 0; s < sellOrders.Count; s++)
+            {
+                soldOrBoughtTradeables.Add(sellOrders[s].Tradeable);
+            }
+
+            for (int b = 0; b < buyOrders.Count; b++)
+            {
+                soldOrBoughtTradeables.Add(buyOrders[b].Tradeable);
+            }
+
+            HashSet<TTradeable> itemCacheSet = null;
             for (int i = 0; i < items.Count; i++)
             {
                 var candidate = items[i].Tradeable;
-                bool inSell = false;
-                for (int s = 0; s < sellOrders.Count; s++)
-                {
-                    if (ReferenceEquals(sellOrders[s].Tradeable, candidate))
-                    {
-                        inSell = true;
-                        break;
-                    }
-                }
-
-                if (inSell)
+                if (soldOrBoughtTradeables.Contains(candidate))
                 {
                     continue;
                 }
 
-                bool inBuy = false;
-                for (int b = 0; b < buyOrders.Count; b++)
+                onUnusedLabelRemoved?.Invoke(candidate);
+                if (itemCache != null)
                 {
-                    if (ReferenceEquals(buyOrders[b].Tradeable, candidate))
-                    {
-                        inBuy = true;
-                        break;
-                    }
-                }
-
-                if (!inBuy)
-                {
-                    onUnusedLabelRemoved?.Invoke(candidate);
-                    if (itemCache != null && !itemCache.Contains(candidate))
+                    itemCacheSet ??= [.. itemCache];
+                    if (itemCacheSet.Add(candidate))
                     {
                         itemCache.Add(candidate);
                     }

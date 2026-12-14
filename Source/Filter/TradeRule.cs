@@ -1,5 +1,5 @@
 using System;
-using System.Runtime.CompilerServices;
+using System.Threading;
 using TD_Find_Lib;
 using Verse;
 
@@ -73,12 +73,28 @@ namespace MGAutoSell.Filter
         /// </summary>
         public TradeMode Mode = TradeMode.Export;
 
-        private int? _hash;
+        private int _hash;
+        private int _hashInitialized;
 
         /// <summary>
         /// Gets a cached hash code for this rule instance, used as a stable tooltip and UI control identifier.
         /// </summary>
-        public int Hash => _hash ??= GetHashCode();
+        public int Hash
+        {
+            get
+            {
+                if (Volatile.Read(ref _hashInitialized) == 0)
+                {
+                    int computed = GetHashCode();
+                    if (Interlocked.CompareExchange(ref _hashInitialized, 1, 0) == 0)
+                    {
+                        Volatile.Write(ref _hash, computed);
+                    }
+                }
+
+                return Volatile.Read(ref _hash);
+            }
+        }
 
         /// <summary>
         /// Text buffer for the export threshold numeric input box.
@@ -179,8 +195,10 @@ namespace MGAutoSell.Filter
             TradeQuerySearch clonedSearch = null;
             if (this.search != null)
             {
-                clonedSearch = (TradeQuerySearch)RuntimeHelpers.GetUninitializedObject(typeof(TradeQuerySearch));
-                clonedSearch.name = this.search.name;
+                clonedSearch = new TradeQuerySearch
+                {
+                    name = this.search.name
+                };
                 if (this.search.AllItems != null)
                 {
                     clonedSearch.AllItems = [.. this.search.AllItems];

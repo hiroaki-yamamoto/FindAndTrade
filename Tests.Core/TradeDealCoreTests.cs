@@ -31,17 +31,24 @@ namespace MGAutoSell.Core.Tests
         }
 
         [TestMethod]
-        public void SortJunkFirst_MovesJunkToFront()
+        public void SortJunkFirst_MovesJunkToFrontPreservingRelativeOrderInSinglePass()
         {
             var steel = new TestDef("Steel");
             var normal1 = new TestThing(steel, 20);
-            var junk = new TestThing(steel, 15, "junk");
+            var junk1 = new TestThing(steel, 15, "junk");
             var normal2 = new TestThing(steel, 30);
+            var junk2 = new TestThing(steel, 5, "junk");
 
-            var list = new List<TestThing> { normal1, junk, normal2 };
-            TradeDealCore.SortJunkFirst(list, static t => t.Tag == "junk");
+            var list = new List<TestThing> { normal1, junk1, normal2, junk2 };
+            int evaluations = 0;
+            TradeDealCore.SortJunkFirst(list, t =>
+            {
+                evaluations++;
+                return t.Tag == "junk";
+            });
 
-            Assert.AreSame(junk, list[0]);
+            Assert.AreEqual(4, evaluations);
+            CollectionAssert.AreEqual(new List<TestThing> { junk1, junk2, normal1, normal2 }, list);
         }
 
         [TestMethod]
@@ -110,7 +117,12 @@ namespace MGAutoSell.Core.Tests
             var itemCache = new List<TestTradeable> { tradeable };
             var labels = new Dictionary<TestTradeable, string>();
 
-            bool Matcher(TestThing t) => t.Tag == "human";
+            int matcherCalls = 0;
+            bool Matcher(TestThing t)
+            {
+                matcherCalls++;
+                return t.Tag == "human";
+            }
 
             var entries = TradeDealCore.CollectEntriesByScanningStacks(
                 itemCache,
@@ -122,12 +134,10 @@ namespace MGAutoSell.Core.Tests
                 static t => t.ColonyCount,
                 static t => t.TraderCount,
                 Matcher,
-                (orig, matchedColony, matchedTrader) =>
+                (orig, matchedColony, unmatchedColony, matchedTrader, unmatchedTrader) =>
                 {
-                    TradeDealCore.PartitionStacks(orig.ColonyStacks, Matcher, out _, out var unmatchedColony);
-                    TradeDealCore.PartitionStacks(orig.TraderStacks, Matcher, out _, out var unmatchedTrader);
-                    orig.ColonyStacks = unmatchedColony ?? [];
-                    orig.TraderStacks = unmatchedTrader ?? [];
+                    orig.ColonyStacks = unmatchedColony;
+                    orig.TraderStacks = unmatchedTrader;
 
                     var split = new TestTradeable
                     {
@@ -139,6 +149,8 @@ namespace MGAutoSell.Core.Tests
                     return split;
                 },
                 claimed => labels[claimed] = "HumanMeals");
+
+            Assert.AreEqual(3, matcherCalls); // Each of the 3 stacks evaluated exactly once
 
             Assert.AreEqual(1, entries.Count);
             Assert.AreEqual(2, allTradeables.Count);

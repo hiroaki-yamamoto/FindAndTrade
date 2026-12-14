@@ -1,4 +1,3 @@
-using System.Linq;
 using HarmonyLib;
 using MGAutoSell.Common;
 using RimWorld;
@@ -79,9 +78,13 @@ namespace MGAutoSell
         public override void DesignateSingleCell(IntVec3 c)
         {
             var thingList = Map.thingGrid.ThingsListAt(c);
-            foreach (var t in thingList.Where(t => CanDesignateThing(t)))
+            for (int i = 0; i < thingList.Count; i++)
             {
-                DesignateThing(t);
+                var thing = thingList[i];
+                if (CanDesignateThing(thing))
+                {
+                    DesignateThing(thing);
+                }
             }
         }
 

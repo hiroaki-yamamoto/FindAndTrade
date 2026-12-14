@@ -1,5 +1,4 @@
 using System.Collections.Generic;
-using System.Linq;
 using RimWorld;
 using TD_Find_Lib;
 using Verse;
@@ -24,11 +23,21 @@ namespace MGAutoSell.Query
         /// <inheritdoc />
         public override string TipForSel() => null;
 
-        private List<TraderKindDef> allOptions;
+        private volatile List<TraderKindDef> allOptions;
 
         /// <inheritdoc />
-        public override IEnumerable<TraderKindDef> AllOptions() =>
-            allOptions ??= FilterDistinctOptions(base.AllOptions());
+        public override IEnumerable<TraderKindDef> AllOptions()
+        {
+            var cached = allOptions;
+            if (cached != null)
+            {
+                return cached;
+            }
+
+            cached = FilterDistinctOptions(base.AllOptions());
+            allOptions = cached;
+            return cached;
+        }
 
         /// <summary>
         /// Filters out null or unlabeled <see cref="TraderKindDef"/> entries and deduplicates by <see cref="Def.label"/> in O(N) time.

@@ -14,6 +14,11 @@ namespace MGAutoSell.Presets
     /// </summary>
     public static class TradeRulePresetStorage
     {
+        private static readonly object _scribeSync = new();
+        private static volatile string _customPresetDirectory;
+        private static volatile Func<string> _clipboardGetter = static () => GUIUtility.systemCopyBuffer;
+        private static volatile Action<string> _clipboardSetter = static value => GUIUtility.systemCopyBuffer = value;
+
         /// <summary>
         /// Default subfolder name under RimWorld's SaveData directory for storing presets.
         /// </summary>
@@ -23,17 +28,29 @@ namespace MGAutoSell.Presets
         /// Gets or sets an optional override directory path for storing presets (used for testing).
         /// When <c>null</c>, defaults to <c>Path.Combine(GenFilePaths.SaveDataFolderPath, FolderName)</c>.
         /// </summary>
-        public static string CustomPresetDirectory { get; set; }
+        public static string CustomPresetDirectory
+        {
+            get => _customPresetDirectory;
+            set => _customPresetDirectory = value;
+        }
 
         /// <summary>
         /// Gets or sets the delegate used to read text from the system clipboard.
         /// </summary>
-        public static Func<string> ClipboardGetter { get; set; } = static () => GUIUtility.systemCopyBuffer;
+        public static Func<string> ClipboardGetter
+        {
+            get => _clipboardGetter;
+            set => _clipboardGetter = value;
+        }
 
         /// <summary>
         /// Gets or sets the delegate used to write text to the system clipboard.
         /// </summary>
-        public static Action<string> ClipboardSetter { get; set; } = static value => GUIUtility.systemCopyBuffer = value;
+        public static Action<string> ClipboardSetter
+        {
+            get => _clipboardSetter;
+            set => _clipboardSetter = value;
+        }
 
         /// <summary>
         /// Absolute path to the trade rule presets directory under user's save data.
@@ -102,10 +119,13 @@ namespace MGAutoSell.Presets
                 string filePath = Path.Combine(PresetDirectory, sanitized + ".xml");
                 var preset = new TradeRulePreset(name, rules);
 
-                SafeSaver.Save(filePath, "TradeRulePreset", () =>
+                lock (_scribeSync)
                 {
-                    Scribe_Deep.Look(ref preset, "preset");
-                });
+                    SafeSaver.Save(filePath, "TradeRulePreset", () =>
+                    {
+                        Scribe_Deep.Look(ref preset, "preset");
+                    });
+                }
 
                 return true;
             }
@@ -135,14 +155,17 @@ namespace MGAutoSell.Presets
             TradeRulePreset preset = null;
             try
             {
-                Scribe.loader.InitLoading(filePath);
-                try
+                lock (_scribeSync)
                 {
-                    Scribe_Deep.Look(ref preset, "preset");
-                }
-                finally
-                {
-                    Scribe.loader.FinalizeLoading();
+                    Scribe.loader.InitLoading(filePath);
+                    try
+                    {
+                        Scribe_Deep.Look(ref preset, "preset");
+                    }
+                    finally
+                    {
+                        Scribe.loader.FinalizeLoading();
+                    }
                 }
 
                 if (preset == null)
@@ -187,7 +210,12 @@ namespace MGAutoSell.Presets
             try
             {
                 var preset = new TradeRulePreset(name, rules);
-                string xml = ScribeXmlFromString.SaveAsString(preset);
+                string xml;
+                lock (_scribeSync)
+                {
+                    xml = ScribeXmlFromString.SaveAsString(preset);
+                }
+
                 ClipboardSetter(xml);
                 return true;
             }
@@ -205,7 +233,15 @@ namespace MGAutoSell.Presets
         public static bool CanPasteFromClipboard()
         {
             string text = ClipboardGetter();
-            return !string.IsNullOrEmpty(text) && ScribeXmlFromString.IsValid<TradeRulePreset>(text);
+            if (string.IsNullOrEmpty(text))
+            {
+                return false;
+            }
+
+            lock (_scribeSync)
+            {
+                return ScribeXmlFromString.IsValid<TradeRulePreset>(text);
+            }
         }
 
         /// <summary>
@@ -217,7 +253,7 @@ namespace MGAutoSell.Presets
         {
             error = null;
             string text = ClipboardGetter();
-            if (string.IsNullOrEmpty(text) || !ScribeXmlFromString.IsValid<TradeRulePreset>(text))
+            if (string.IsNullOrEmpty(text))
             {
                 error = "Clipboard does not contain valid trade rule preset data.";
                 return null;
@@ -225,7 +261,18 @@ namespace MGAutoSell.Presets
 
             try
             {
-                var preset = ScribeXmlFromString.LoadFromString<TradeRulePreset>(text);
+                TradeRulePreset preset;
+                lock (_scribeSync)
+                {
+                    if (!ScribeXmlFromString.IsValid<TradeRulePreset>(text))
+                    {
+                        error = "Clipboard does not contain valid trade rule preset data.";
+                        return null;
+                    }
+
+                    preset = ScribeXmlFromString.LoadFromString<TradeRulePreset>(text);
+                }
+
                 if (preset == null)
                 {
                     error = "Failed to deserialize trade rule preset from clipboard.";

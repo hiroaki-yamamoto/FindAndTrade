@@ -54,12 +54,22 @@ namespace MGAutoSell.Caravans
                 }
 
                 float distance;
+                bool found;
                 lock (_syncRoot)
                 {
-                    if (!_cache.TryGetValue((map, settlement), out distance))
+                    found = _cache.TryGetValue((map, settlement), out distance);
+                }
+
+                if (!found)
+                {
+                    float computed = distanceCalculator(map, settlement);
+                    lock (_syncRoot)
                     {
-                        distance = distanceCalculator(map, settlement);
-                        _cache[(map, settlement)] = distance;
+                        if (!_cache.TryGetValue((map, settlement), out distance))
+                        {
+                            distance = computed;
+                            _cache[(map, settlement)] = distance;
+                        }
                     }
                 }
 

@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Linq;
 using RimWorld;
 using TD_Find_Lib;
 using UnityEngine;
@@ -130,7 +129,7 @@ namespace MGAutoSell.Presets
             Widgets.DrawMenuSection(rect);
             var innerRect = rect.ContractedBy(4f);
 
-            if (!presetHeaders.Any())
+            if (presetHeaders.Count == 0)
             {
                 var noPresetsRect = new Rect(innerRect.x, innerRect.y + 20f, innerRect.width, 30f);
                 Text.Anchor = TextAnchor.MiddleCenter;

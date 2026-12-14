@@ -22,13 +22,7 @@ namespace MGAutoSell.HarmonyPatches
         /// </summary>
         internal static void CleanupPawn(TradeRulesGameComp comp, Pawn pawn)
         {
-            if (comp == null || pawn == null)
-            {
-                return;
-            }
-
-            comp.traders?.Remove(pawn);
-            comp.SellerOverride?.RemoveAll(x => x.Value == pawn);
+            comp?.CleanupPawn(pawn);
         }
     }
 }

@@ -26,9 +26,9 @@ namespace MGAutoSell.HarmonyPatches
 
                 TradeDealProcessor.DoTradeDeal(deal);
 
-                if (Mod.Settings.rememberManualTrade && TradeSession.trader is ILoadReferenceable)
+                if (Mod.Settings is { rememberManualTrade: true } && TradeSession.trader is ILoadReferenceable)
                 {
-                    Current.Game.GetComponent<TradeRulesGameComp>().traders.Add(TradeSession.trader);
+                    Current.Game?.GetComponent<TradeRulesGameComp>()?.RecordTrader(TradeSession.trader);
                 }
             }
             catch (Exception ex)

@@ -41,12 +41,19 @@ namespace MGAutoSell
     /// </summary>
     public static class CacheUtility
     {
+        private static readonly object _itemCacheSync = new();
         internal static List<Thing> itemCache;
+
+        private static volatile ITradeOrderCalculator _orderCalculator = TradeOrderCalculator.Instance;
 
         /// <summary>
         /// Gets or sets the <see cref="ITradeOrderCalculator"/> used to compute sell valuations and rule count ranges.
         /// </summary>
-        public static ITradeOrderCalculator OrderCalculator { get; set; } = TradeOrderCalculator.Instance;
+        public static ITradeOrderCalculator OrderCalculator
+        {
+            get => _orderCalculator;
+            set => _orderCalculator = value;
+        }
 
         /// <summary>
         /// Extracts all items designated with <see cref="MGDesignatorDefOf.MGAutoSell"/> from <paramref name="allItems"/>
@@ -285,7 +292,7 @@ namespace MGAutoSell
                 return [];
             }
 
-            itemCache ??= GenerateItemCache();
+            EnsureItemCacheInitialized();
 
             var soldDefs = new HashSet<ThingDef>(sellEntries?.Count ?? 0);
             if (sellEntries != null)
@@ -316,19 +323,45 @@ namespace MGAutoSell
         /// <returns>A list of matching <see cref="ThingDef"/> definitions.</returns>
         public static List<ThingDef> GetPossibleItems(this QuerySearch search)
         {
-            itemCache ??= GenerateItemCache();
-
-            if (search?.Children?.queries == null || !search.Children.queries.Any(static x => x.Enabled))
+            var queries = search?.Children?.queries;
+            if (queries == null || queries.Count == 0)
             {
                 return [];
             }
 
-            return MapCacheCore.GetPossibleItems(
-                itemCache,
-                candidate => search.AppliesTo(candidate),
-                static candidate => candidate.def,
-                static (candidate, _) => Log.Warning(
-                    $"An error occured while matching ThingDef {candidate.def.defName} for a rule, removing it from the list.\nIt's possible this item has a complex creation process, hence the error."));
+            bool anyEnabled = false;
+            for (int i = 0; i < queries.Count; i++)
+            {
+                if (queries[i].Enabled)
+                {
+                    anyEnabled = true;
+                    break;
+                }
+            }
+
+            if (!anyEnabled)
+            {
+                return [];
+            }
+
+            lock (_itemCacheSync)
+            {
+                itemCache ??= GenerateItemCache();
+                return MapCacheCore.GetPossibleItems(
+                    itemCache,
+                    candidate => search.AppliesTo(candidate),
+                    static candidate => candidate.def,
+                    static (candidate, _) => Log.Warning(
+                        $"An error occured while matching ThingDef {candidate.def.defName} for a rule, removing it from the list.\nIt's possible this item has a complex creation process, hence the error."));
+            }
+        }
+
+        private static void EnsureItemCacheInitialized()
+        {
+            lock (_itemCacheSync)
+            {
+                itemCache ??= GenerateItemCache();
+            }
         }
 
         /// <summary>
@@ -437,7 +470,7 @@ namespace MGAutoSell
             if (withBenchmark)
             {
                 comp.tradeRules.ForEach(static x => x.search.AllItems = null);
-                itemCache ??= GenerateItemCache();
+                EnsureItemCacheInitialized();
             }
 
             long timestamp = Stopwatch.GetTimestamp();
@@ -641,25 +674,10 @@ namespace MGAutoSell
                 item => IsDesignatedJunk(item, designatedSet));
         }
 
-        internal static HashSet<Thing> BuildJunkDesignationSet(IReadOnlyList<Thing> items)
+        internal static HashSet<Thing> BuildJunkDesignationSet(Map map)
         {
             var def = MGDesignatorDefOf.MGAutoSell;
-            if (def == null || items == null || items.Count == 0)
-            {
-                return null;
-            }
-
-            Map map = null;
-            for (int i = 0; i < items.Count; i++)
-            {
-                if (items[i]?.Map != null)
-                {
-                    map = items[i].Map;
-                    break;
-                }
-            }
-
-            var designations = map?.designationManager?.SpawnedDesignationsOfDef(def);
+            var designations = def != null ? map?.designationManager?.SpawnedDesignationsOfDef(def) : null;
             if (designations == null)
             {
                 return null;
@@ -675,6 +693,26 @@ namespace MGAutoSell
             }
 
             return set;
+        }
+
+        internal static HashSet<Thing> BuildJunkDesignationSet(IReadOnlyList<Thing> items)
+        {
+            if (MGDesignatorDefOf.MGAutoSell == null || items == null || items.Count == 0)
+            {
+                return null;
+            }
+
+            Map map = null;
+            for (int i = 0; i < items.Count; i++)
+            {
+                if (items[i]?.Map != null)
+                {
+                    map = items[i].Map;
+                    break;
+                }
+            }
+
+            return BuildJunkDesignationSet(map);
         }
 
         internal static bool IsDesignatedJunk(Thing item, HashSet<Thing> precomputedSet)

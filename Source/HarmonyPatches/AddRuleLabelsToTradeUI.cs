@@ -1,4 +1,4 @@
-using System.Collections.Generic;
+using System.Collections.Concurrent;
 using HarmonyLib;
 using MGAutoSell.Common;
 using RimWorld;
@@ -12,14 +12,14 @@ namespace MGAutoSell.HarmonyPatches
     public static class AddRuleLabelsToTradeUI
     {
         /// <summary>
-        /// Mapping of <see cref="Tradeable"/> instances to their formatted rule suffix labels.
+        /// Thread-safe mapping of <see cref="Tradeable"/> instances to their formatted rule suffix labels.
         /// </summary>
-        public static Dictionary<Tradeable, string> ExtraLabels = new();
+        public static readonly ConcurrentDictionary<Tradeable, string> ExtraLabels = new();
 
         /// <summary>
         /// Reference to the currently open <see cref="Dialog_Trade"/> window, if any.
         /// </summary>
-        public static Dialog_Trade TradeWindow;
+        public static volatile Dialog_Trade TradeWindow;
 
         /// <summary>
         /// Stores the active <see cref="Dialog_Trade"/> instance when the trade window opens.
@@ -60,7 +60,7 @@ namespace MGAutoSell.HarmonyPatches
                 return;
             }
 
-            __result = DomainHelpers.AppendRuleLabel(Mod.Settings is { scanEveryStack: true }, __result, extraLabel);
+            __result = DomainHelpers.AppendRuleLabel(true, __result, extraLabel);
         }
     }
 }

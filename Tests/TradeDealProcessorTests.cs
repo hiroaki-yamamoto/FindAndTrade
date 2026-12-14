@@ -706,5 +706,59 @@ namespace MGAutoSell.Tests
             CollectionAssert.AreEqual(new List<Thing> { colonyRiceMeal }, colonyAndTraderTradeable.thingsColony);
             CollectionAssert.AreEqual(new List<Thing> { traderRiceMeal }, colonyAndTraderTradeable.thingsTrader);
         }
+
+        [TestMethod]
+        public void SetTradeCount_UpdatesTransferCountWithoutReflectionAndHandlesNull()
+        {
+            var steelDef = TestHelper.CreateThingDef("Steel");
+            var tradeable = TestHelper.CreateTradeable(steelDef, colonyCount: 20, traderCount: 30);
+
+            TradeDealProcessor.SetTradeCount(null, 10);
+
+            TradeDealProcessor.SetTradeCount(tradeable, 15);
+            Assert.AreEqual(15, tradeable.CountToTransfer);
+
+            TradeDealProcessor.SetTradeCount(tradeable, -12);
+            Assert.AreEqual(-12, tradeable.CountToTransfer);
+
+            TradeDealProcessor.SetTradeCount(tradeable, 0);
+            Assert.AreEqual(0, tradeable.CountToTransfer);
+        }
+
+        [TestMethod]
+        public void CollectEntriesByScanningStacks_PartialMatch_EvaluatesMatcherOncePerStack()
+        {
+            var apparelDef = TestHelper.CreateThingDef("Apparel_Parka");
+            var stack1 = TestHelper.CreateThing(apparelDef, 1);
+            var stack2 = TestHelper.CreateThing(apparelDef, 2);
+            var stack3 = TestHelper.CreateThing(apparelDef, 3);
+
+            var tradeable = new Tradeable
+            {
+                thingsColony = [stack1, stack2],
+                thingsTrader = [stack3]
+            };
+
+            var rule = new TradeRule
+            {
+                Mode = TradeMode.Export,
+                Export = 0,
+                search = TestHelper.CreateSearch("SinglePass")
+            };
+
+            int evaluations = 0;
+            var entries = TradeDealProcessor.CollectEntriesByScanningStacks(
+                [tradeable],
+                [tradeable],
+                rule,
+                stack =>
+                {
+                    evaluations++;
+                    return stack == stack1;
+                });
+
+            Assert.AreEqual(1, entries.Count);
+            Assert.AreEqual(3, evaluations);
+        }
     }
 }

@@ -1,21 +1,15 @@
 using System;
 using System.Collections.Generic;
+using System.Threading;
 using RimWorld;
 using RimWorld.Planet;
 using Verse;
 
 namespace MGAutoSell.Caravans
 {
-    /*
-     * Every hour, check settlements that are within range and still have money
-     * Do work at the comms
-     * Work out the exact trade ahead of time, and pack those items and silver
-     * Once loaded, trader finds work to get in
-     *
-     */
     /// <summary>
     /// World component that tracks player-selected settlements and shuttles for automated shuttle trading,
-    /// caching inter-tile distances for fast route evaluation.
+    /// caching inter-tile distances in a thread-safe manner for fast route evaluation.
     /// </summary>
     public class SettlementTracker(World world) : WorldComponent(world)
     {
@@ -29,13 +23,20 @@ namespace MGAutoSell.Caravans
         /// </summary>
         public HashSet<Building_PassengerShuttle> Shuttles = [];
 
+        private object _syncRoot;
         private SettlementDistanceCache<Map, Settlement> _distanceCache = new();
+
+        private object SyncRoot => LazyInitializer.EnsureInitialized(ref _syncRoot);
+        private SettlementDistanceCache<Map, Settlement> DistanceCache => LazyInitializer.EnsureInitialized(ref _distanceCache);
 
         internal void InitializeForTest()
         {
-            Settlements ??= [];
-            Shuttles ??= [];
-            _distanceCache ??= new SettlementDistanceCache<Map, Settlement>();
+            lock (SyncRoot)
+            {
+                Settlements ??= [];
+                Shuttles ??= [];
+                _distanceCache ??= new SettlementDistanceCache<Map, Settlement>();
+            }
         }
 
         /// <summary>
@@ -43,8 +44,8 @@ namespace MGAutoSell.Caravans
         /// that pass the optional <paramref name="settlementPredicate"/> exclusion filter and <paramref name="maxDistance"/> limit.
         /// </summary>
         /// <remarks>
-        /// Time Complexity: O(S) single pass over <see cref="Settlements"/> without intermediate list cloning or <c>RemoveAll</c>.
-        /// Space Complexity: O(K) where K is the number of eligible settlements within range.
+        /// Time Complexity: O(S) single pass over <see cref="Settlements"/>.
+        /// Space Complexity: O(S) snapshot for thread-safe iteration and O(K) output dictionary.
         /// </remarks>
         /// <param name="map">The origin map.</param>
         /// <param name="trader">Optional colonist negotiator to verify trade eligibility with each settlement.</param>
@@ -59,16 +60,27 @@ namespace MGAutoSell.Caravans
             Predicate<Settlement> settlementPredicate = null,
             Func<Map, Settlement, float> distanceCalculator = null)
         {
-            if (map == null || Settlements == null || Settlements.Count == 0)
+            if (map == null)
             {
                 return new Dictionary<Settlement, float>();
             }
 
+            List<Settlement> snapshot;
+            lock (SyncRoot)
+            {
+                if (Settlements == null || Settlements.Count == 0)
+                {
+                    return new Dictionary<Settlement, float>();
+                }
+
+                snapshot = [.. Settlements];
+            }
+
             distanceCalculator ??= static (m, s) => Find.WorldGrid.ApproxDistanceInTiles(m.Tile, s.Tile);
 
-            return (_distanceCache ??= new SettlementDistanceCache<Map, Settlement>()).GetDistances(
+            return DistanceCache.GetDistances(
                 map,
-                Settlements,
+                snapshot,
                 distanceCalculator,
                 settlementPredicate,
                 canTradeWith: trader is not null
@@ -85,7 +97,7 @@ namespace MGAutoSell.Caravans
         /// </summary>
         /// <remarks>
         /// Time Complexity: O(N) single pass over <see cref="Shuttles"/> instead of O(N log N) sorting.
-        /// Space Complexity: O(1) auxiliary memory.
+        /// Space Complexity: O(N) snapshot for thread-safe iteration.
         /// </remarks>
         /// <param name="map">The map to search for shuttles.</param>
         /// <param name="fuelGetter">Optional delegate to retrieve a shuttle's fuel level; defaults to <see cref="Building_PassengerShuttle.FuelLevel"/>.</param>
@@ -98,8 +110,24 @@ namespace MGAutoSell.Caravans
             Func<Building_PassengerShuttle, Map> mapGetter = null,
             Func<Building_PassengerShuttle, bool> isFullHealthEvaluator = null)
         {
+            if (map == null)
+            {
+                return null;
+            }
+
+            List<Building_PassengerShuttle> snapshot;
+            lock (SyncRoot)
+            {
+                if (Shuttles == null || Shuttles.Count == 0)
+                {
+                    return null;
+                }
+
+                snapshot = [.. Shuttles];
+            }
+
             return SettlementRoutingCore.GetBestShuttleForMap(
-                Shuttles,
+                snapshot,
                 map,
                 mapGetter ?? (static s => s.Map),
                 fuelGetter ?? (static s => s.FuelLevel),
@@ -111,11 +139,14 @@ namespace MGAutoSell.Caravans
         /// </summary>
         public override void ExposeData()
         {
-            Scribe_Collections.Look(ref Settlements, "settlements", LookMode.Reference);
-            Scribe_Collections.Look(ref Shuttles, "shuttles", LookMode.Reference);
+            lock (SyncRoot)
+            {
+                Scribe_Collections.Look(ref Settlements, "settlements", LookMode.Reference);
+                Scribe_Collections.Look(ref Shuttles, "shuttles", LookMode.Reference);
 
-            Settlements ??= [];
-            Shuttles ??= [];
+                Settlements ??= [];
+                Shuttles ??= [];
+            }
         }
     }
 }

@@ -1,5 +1,5 @@
 using System;
-using System.Collections.Generic;
+using System.Collections.Concurrent;
 using MGAutoSell.Extensions;
 using MGAutoSell.Filter;
 using MGAutoSell.Records;
@@ -322,23 +322,9 @@ namespace MGAutoSell
                 return max;
             }
 
-            if (!Mod.Settings.LabelSizeCache.TryGetValue(min, out var minSize))
-            {
-                minSize = Text.CalcSize(min);
-                Mod.Settings.LabelSizeCache[min] = minSize;
-            }
-
-            if (!Mod.Settings.LabelSizeCache.TryGetValue(max, out var maxSize))
-            {
-                maxSize = Text.CalcSize(max);
-                Mod.Settings.LabelSizeCache[max] = maxSize;
-            }
-
-            if (!Mod.Settings.LabelSizeCache.TryGetValue("~", out var connectSize))
-            {
-                connectSize = Text.CalcSize("~");
-                Mod.Settings.LabelSizeCache["~"] = connectSize;
-            }
+            var minSize = Mod.Settings.GetOrAddLabelSize(min, Text.CalcSize);
+            var maxSize = Mod.Settings.GetOrAddLabelSize(max, Text.CalcSize);
+            var connectSize = Mod.Settings.GetOrAddLabelSize("~", Text.CalcSize);
 
             return width < minSize.x + maxSize.x + connectSize.x ? max : min + "~" + max;
         }
@@ -385,7 +371,7 @@ namespace MGAutoSell
             };
         }
 
-        private static readonly HashSet<int> mouseEvents = [];
+        private static readonly ConcurrentDictionary<int, byte> mouseEvents = new();
 
         private static bool DoClickWithoutBlocking(Rect rect, int id)
         {
@@ -395,28 +381,28 @@ namespace MGAutoSell
                 case EventType.MouseDown:
                     if (Mouse.IsOver(rect))
                     {
-                        mouseEvents.Add(id);
+                        mouseEvents.TryAdd(id, 0);
                     }
 
                     break;
                 case EventType.MouseUp:
-                    if (!mouseEvents.Contains(id))
+                    if (!mouseEvents.ContainsKey(id))
                     {
                         break;
                     }
 
-                    return Mouse.IsOver(rect) && mouseEvents.Remove(id);
+                    return Mouse.IsOver(rect) && mouseEvents.TryRemove(id, out _);
 
                 case EventType.MouseMove:
                 case EventType.MouseDrag:
-                    if (!mouseEvents.Contains(id))
+                    if (!mouseEvents.ContainsKey(id))
                     {
                         break;
                     }
 
                     if (!Mouse.IsOver(rect))
                     {
-                        mouseEvents.Remove(id);
+                        mouseEvents.TryRemove(id, out _);
                     }
 
                     break;
@@ -425,7 +411,7 @@ namespace MGAutoSell
             return false;
         }
 
-        private static Texture2D suspendTex;
+        private static volatile Texture2D suspendTex;
 
         private static Texture2D BakeGrayscale(Texture2D source, Color tint)
         {

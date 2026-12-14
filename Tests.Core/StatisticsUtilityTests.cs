@@ -36,5 +36,31 @@ namespace MGAutoSell.Core.Tests
             var values = new List<long> { 40L, 10L, 25L, 20L };
             Assert.AreEqual(22.5f, StatisticsUtility.Median(values), 0.0001f);
         }
+
+        [TestMethod]
+        public void Median_TwoElementsAndLargeUnsortedAndDuplicateInputs_MatchExactSortedMedian()
+        {
+            Assert.AreEqual(15f, StatisticsUtility.Median([20L, 10L]), 0.0001f);
+            Assert.AreEqual(7f, StatisticsUtility.Median([7L, 7L, 7L, 7L, 7L, 7L, 7L, 7L, 7L, 7L, 7L, 7L, 7L, 7L, 7L, 7L, 7L, 7L, 7L, 7L]), 0.0001f);
+
+            var rng = new Random(12345);
+            foreach (int size in new[] { 17, 18, 50, 51, 256, 257 })
+            {
+                var input = new List<long>(size);
+                for (int i = 0; i < size; i++)
+                {
+                    input.Add(rng.Next(-500, 500));
+                }
+
+                var sorted = new long[size];
+                input.CopyTo(sorted);
+                Array.Sort(sorted);
+                float expected = (size & 1) == 1
+                    ? sorted[size / 2]
+                    : (sorted[size / 2 - 1] + sorted[size / 2]) / 2f;
+
+                Assert.AreEqual(expected, StatisticsUtility.Median(input), 0.0001f, $"Mismatch for size={size}");
+            }
+        }
     }
 }

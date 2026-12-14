@@ -47,7 +47,7 @@ namespace MGAutoSell.Query
         /// </summary>
         public PriceType max;
 
-        private static Dictionary<PriceType, string> labelCache;
+        private static volatile Dictionary<PriceType, string> labelCache;
 
         /// <summary>
         /// Initializes a new instance of the <see cref="PriceTypeRange"/> struct.
@@ -125,14 +125,19 @@ namespace MGAutoSell.Query
         /// <returns><c>true</c> if the range was modified during this event; otherwise, <c>false</c>.</returns>
         public static bool Widget(Rect rect, int id, ref PriceTypeRange range)
         {
-            labelCache ??= new Dictionary<PriceType, string>
+            var labels = labelCache;
+            if (labels == null)
             {
-                { VeryCheap, GenText.ToTitleCaseSmart(("PriceType" + VeryCheap).Translate()) },
-                { Cheap, GenText.ToTitleCaseSmart(("PriceType" + Cheap).Translate()) },
-                { Normal, GenText.ToTitleCaseSmart(("PriceType" + Normal).Translate()) },
-                { Expensive, GenText.ToTitleCaseSmart(("PriceType" + Expensive).Translate()) },
-                { Exorbitant, GenText.ToTitleCaseSmart(("PriceType" + Exorbitant).Translate()) },
-            };
+                labels = new Dictionary<PriceType, string>
+                {
+                    { VeryCheap, GenText.ToTitleCaseSmart(("PriceType" + VeryCheap).Translate()) },
+                    { Cheap, GenText.ToTitleCaseSmart(("PriceType" + Cheap).Translate()) },
+                    { Normal, GenText.ToTitleCaseSmart(("PriceType" + Normal).Translate()) },
+                    { Expensive, GenText.ToTitleCaseSmart(("PriceType" + Expensive).Translate()) },
+                    { Exorbitant, GenText.ToTitleCaseSmart(("PriceType" + Exorbitant).Translate()) },
+                };
+                labelCache = labels;
+            }
             if (range.min == Undefined)
             {
                 range.min = VeryCheap;
@@ -151,8 +156,8 @@ namespace MGAutoSell.Query
             GUI.color = RangeControlTextColor;
             string label = !(range == All)
                 ? (range.max != range.min
-                    ? labelCache[range.min] + " - " + labelCache[range.max]
-                    : "OnlyQuality".Translate(labelCache[range.min]))
+                    ? labels[range.min] + " - " + labels[range.max]
+                    : "OnlyQuality".Translate(labels[range.min]))
                 : "TD.AnyValue".Translate();
             int previousFont = (int)Text.Font;
             Text.Font = GameFont.Small;

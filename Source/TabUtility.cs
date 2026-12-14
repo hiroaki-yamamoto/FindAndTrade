@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Linq;
 using MGAutoSell.Common;
 using MGAutoSell.Extensions;
 using MGAutoSell.Records;
@@ -114,11 +113,7 @@ namespace MGAutoSell
                     Text.Anchor = anchor;
                 }
 
-                if (!Mod.Settings.LabelSizeCache.TryGetValue(totalLabel, out var size))
-                {
-                    size = Text.CalcSize(totalLabel);
-                    Mod.Settings.LabelSizeCache[totalLabel] = size;
-                }
+                var size = Mod.Settings.GetOrAddLabelSize(totalLabel, Text.CalcSize);
 
                 Widgets.Label(row.RightPartPixels(size.x + 4f), totalLabel);
             }
@@ -157,11 +152,7 @@ namespace MGAutoSell
                     Widgets.Label(row, potentialItem.Item.GetLabel());
                     row.x -= row.height + 10f;
 
-                    if (!Mod.Settings.LabelSizeCache.TryGetValue(potentialItem.Rule, out var size))
-                    {
-                        size = Text.CalcSize(potentialItem.Rule);
-                        Mod.Settings.LabelSizeCache[potentialItem.Rule] = size;
-                    }
+                    var size = Mod.Settings.GetOrAddLabelSize(potentialItem.Rule, Text.CalcSize);
 
                     Widgets.Label(row.RightPartPixels(size.x), potentialItem.Rule);
                     GUI.color = color;
@@ -199,21 +190,27 @@ namespace MGAutoSell
             Widgets.DrawHighlightIfMouseover(sellerOverrideRect);
             if (Widgets.ButtonInvisible(sellerOverrideRect) && Event.current.button == (int)MouseButton.Right)
             {
-                var pawns = GetTraders().Select(x => new FloatMenuOption(
-                    x.Name + $" ({x.ImprovementLabel})",
-                    () =>
-                    {
-                        if (onSellerOverrideChanged != null)
+                var traders = GetTraders();
+                var pawns = new List<FloatMenuOption>(traders.Count + (sellerOverride != null ? 1 : 0));
+                for (int idx = 0; idx < traders.Count; idx++)
+                {
+                    var trader = traders[idx];
+                    pawns.Add(new FloatMenuOption(
+                        trader.Name + $" ({trader.ImprovementLabel})",
+                        () =>
                         {
-                            onSellerOverrideChanged(x.Pawn);
-                        }
-                        else
-                        {
-                            invalidateCache?.Invoke();
-                        }
-                    },
-                    x.Pawn,
-                    Color.white)).ToList();
+                            if (onSellerOverrideChanged != null)
+                            {
+                                onSellerOverrideChanged(trader.Pawn);
+                            }
+                            else
+                            {
+                                invalidateCache?.Invoke();
+                            }
+                        },
+                        trader.Pawn,
+                        Color.white));
+                }
 
                 if (sellerOverride != null)
                 {

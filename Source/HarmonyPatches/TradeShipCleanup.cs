@@ -28,7 +28,7 @@ namespace MGAutoSell.HarmonyPatches
                 return;
             }
 
-            comp.traders?.Remove(trader);
+            comp.RemoveTrader(trader);
         }
     }
 }

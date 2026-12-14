@@ -1,6 +1,6 @@
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
-using System.Linq;
 using MGAutoSell.Filter;
 using MGAutoSell.Records;
 using RimWorld;
@@ -16,9 +16,26 @@ namespace MGAutoSell
     public class Settings : ModSettings
     {
         /// <summary>
-        /// Cache of measured text label dimensions keyed by label string to avoid repeated <see cref="Text.CalcSize"/> calls.
+        /// Thread-safe cache of measured text label dimensions keyed by label string to avoid repeated <see cref="Text.CalcSize"/> calls.
         /// </summary>
-        public Dictionary<string, Vector2> LabelSizeCache = [];
+        public ConcurrentDictionary<string, Vector2> LabelSizeCache = new();
+
+        /// <summary>
+        /// Retrieves the cached dimensions for <paramref name="text"/>, computing and storing them via <paramref name="measure"/>
+        /// in a thread-safe manner if not already cached.
+        /// </summary>
+        /// <param name="text">The label text to measure.</param>
+        /// <param name="measure">Callback computing the pixel dimensions of <paramref name="text"/>.</param>
+        /// <returns>The measured <see cref="Vector2"/> dimensions.</returns>
+        public Vector2 GetOrAddLabelSize(string text, Func<string, Vector2> measure)
+        {
+            if (text == null)
+            {
+                return Vector2.zero;
+            }
+
+            return LabelSizeCache.GetOrAdd(text, measure);
+        }
 
         /// <summary>
         /// When <c>true</c>, inspects every individual stack in a <see cref="Tradeable"/> row rather than only the first item.
@@ -115,10 +132,17 @@ namespace MGAutoSell
             drugsQuery.sel = "drugs";
             search.Children.Add(drugsQuery);
 
-            var drugsPossible = DefDatabase<ThingDef>.AllDefsListForReading
-                .Where(static x => x.FirstThingCategory == ThingCategoryDefOf.Drugs)
-                .Select(x => new PotentialItem(x, "(" + search.name + ")"))
-                .ToList();
+            var allThingDefs = DefDatabase<ThingDef>.AllDefsListForReading;
+            var drugsPossible = new List<PotentialItem>();
+            string drugsRuleLabel = "(" + search.name + ")";
+            for (int i = 0; i < allThingDefs.Count; i++)
+            {
+                var def = allThingDefs[i];
+                if (def.FirstThingCategory == ThingCategoryDefOf.Drugs)
+                {
+                    drugsPossible.Add(new PotentialItem(def, drugsRuleLabel));
+                }
+            }
 
             var yayo = ThingDefOf.Yayo;
             var totals = new ItemAndLabel<float>(yayo.BaseMarketValue, yayo.BaseMarketValue.ToStringMoney());
@@ -197,6 +221,7 @@ namespace MGAutoSell
             Scribe_Values.Look(ref showAllMatchingItems, "showAllMatchingItems", true);
             Scribe_Values.Look(ref showQuantityInsteadOfLabel, "showQuantityInsteadOfLabel", true);
             Scribe_Values.Look(ref colorRuleCountsOnWork, "colorRuleCountsOnWork", true);
+            Scribe_Values.Look(ref showMinMaxLabelWhereApplicable, "showMinMaxLabelWhereApplicable", true);
             Scribe_Values.Look(ref rememberManualTrade, "rememberManualTrade", true);
 
 #if DEBUG

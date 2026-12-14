@@ -179,5 +179,22 @@ namespace MGAutoSell.Core.Tests
             Assert.IsTrue(DomainHelpers.ToggleMembership(set, "S1"));
             Assert.IsFalse(DomainHelpers.ToggleMembership(set, "S1"));
         }
+
+        [TestMethod]
+        public void SettlementDistanceCache_ConcurrentLookups_AreThreadSafe()
+        {
+            var cache = new SettlementDistanceCache<string, string>();
+            var settlements = new[] { "S1", "S2", "S3", "S4", "S5" };
+
+            System.Threading.Tasks.Parallel.For(0, 200, i =>
+            {
+                var distances = cache.GetDistances(
+                    "Map1",
+                    settlements,
+                    static (_, s) => s[1] - '0');
+                Assert.AreEqual(5, distances.Count);
+                Assert.AreEqual(3f, distances["S3"]);
+            });
+        }
     }
 }
